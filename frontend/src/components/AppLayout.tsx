@@ -11,6 +11,7 @@ import RestoreAccount from "./RestoreAccount";
 import useStripeRedirect from "./useStripeRedirect";
 import TrialReminder from "./TrialReminder";
 import useIdleSignOut from "./useIdleSignOut";
+import { scrollToTop } from "./scrollTop";
 import "../pages/Home.css";
 import "./AppLayout.css";
 
@@ -103,6 +104,12 @@ const AppLayout = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
+  /** Nav clicks: close the phone drawer, and start at the top even when the page is already open. */
+  const closeDrawerAndScroll = () => {
+    setDrawerOpen(false);
+    scrollToTop();
+  };
+
   const toggleCollapsed = () => {
     setCollapsed((current) => {
       try {
@@ -150,7 +157,7 @@ const AppLayout = () => {
         aria-label="Main navigation"
       >
         <div className="app-sidebar__header">
-          <Link to="/home" className="app-sidebar__brand" onClick={() => setDrawerOpen(false)}>
+          <Link to="/home" className="app-sidebar__brand" onClick={closeDrawerAndScroll}>
             {collapsed ? <BrandLogo size="sm" /> : <BrandName logoSize="sm" tagline />}
           </Link>
           <button
@@ -188,7 +195,7 @@ const AppLayout = () => {
                         className={({ isActive }) =>
                           `app-sidebar__link ${isActive && !itemLocked ? "active" : ""} ${itemLocked ? "is-locked" : ""}`
                         }
-                        onClick={() => setDrawerOpen(false)}
+                        onClick={closeDrawerAndScroll}
                         title={itemLocked ? `${item.label} (subscribe to unlock)` : collapsed ? item.label : undefined}
                         aria-label={itemLocked ? `${item.label}, locked until you subscribe` : undefined}
                       >
@@ -212,7 +219,7 @@ const AppLayout = () => {
           <NavLink
             to={SETTINGS_ITEM.to}
             className={({ isActive }) => `app-sidebar__link ${isActive ? "active" : ""}`}
-            onClick={() => setDrawerOpen(false)}
+            onClick={closeDrawerAndScroll}
             title={collapsed ? SETTINGS_ITEM.label : undefined}
           >
             <NavIcon name={SETTINGS_ITEM.icon} />
@@ -245,7 +252,7 @@ const AppLayout = () => {
             <NavIcon name="menu" />
           </button>
           <h1 className="app-topbar__title">{pageTitle}</h1>
-          <Link to={SETTINGS_ITEM.to} className="app-topbar__user" title={`${me.name} (account settings)`}>
+          <Link to={SETTINGS_ITEM.to} className="app-topbar__user" onClick={scrollToTop} title={`${me.name} (account settings)`}>
             {me.name}
           </Link>
         </header>

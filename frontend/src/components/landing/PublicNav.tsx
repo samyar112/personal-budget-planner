@@ -3,6 +3,7 @@ import BrandName from "../BrandName";
 import type { AuthMode } from "../auth/AuthCard";
 import { useAuth } from "../../auth/authContext";
 import SectionLink from "./SectionLink";
+import { scrollToTop } from "../scrollTop";
 
 /**
  * Top bar for every public marketing page. A signed-in visitor gets Back to app instead of Log in and the trial.
@@ -48,7 +49,7 @@ const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => 
               </SectionLink>
             </li>
             <li className="nav-item">
-              <Link className="nav-link text-nav" to="/pricing">
+              <Link className="nav-link text-nav" to="/pricing" onClick={scrollToTop}>
                 Pricing
               </Link>
             </li>
