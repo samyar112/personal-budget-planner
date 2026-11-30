@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import BrandName, { AUTH_USER_STORAGE_KEY, BRAND_NAME } from "../components/BrandName";
 import AmbientBackground from "../components/AmbientBackground";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { ApiError, googleSignIn, loginUser, registerUser, type LoginChallenge } from "../api/auth";
 import LoginCodeStep from "../components/LoginCodeStep";
+import HeroAnimation from "../components/landing/HeroAnimation";
 import "./Landing.css";
 
 /** Matches AuthSecurity:LoginWindowSeconds so the UI stops calling /login after 429. */
@@ -102,10 +103,14 @@ const features = [
 const Landing = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const routeState = location.state as { notice?: string; auth?: "login" } | null;
   /** Why the user was sent here, e.g. idle sign-out. Hidden once an error or success message shows. */
-  const [notice] = useState<string>(
-    () => (location.state as { notice?: string } | null)?.notice ?? "",
-  );
+  const [notice] = useState<string>(() => routeState?.notice ?? "");
+
+  /** Hero shows the product animation until the visitor asks to log in or sign up. */
+  const [showAuth, setShowAuth] = useState(() => Boolean(routeState?.notice || routeState?.auth));
+  const authCardRef = useRef<HTMLDivElement>(null);
+  const [focusAuth, setFocusAuth] = useState(false);
 
   const [isLogin, setIsLogin] = useState(true);
   /** Set after a correct password when a login code was emailed; no cookies exist yet. */
@@ -144,6 +149,13 @@ const Landing = () => {
     return () => window.clearTimeout(timerId);
   }, [loginCooldownUntil]);
 
+  useEffect(() => {
+    if (!focusAuth) return;
+    setFocusAuth(false);
+    authCardRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    authCardRef.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+  }, [focusAuth]);
+
   /** Clears all per-field validation messages. */
   const clearFieldErrors = () => setFieldErrors(emptyFieldErrors);
 
@@ -159,6 +171,14 @@ const Landing = () => {
       setSuccessMessage("");
     }
     clearFieldErrors();
+  };
+
+  /** Hero buttons: swap the animation for the auth card in the requested mode. */
+  const openAuth = (mode: "login" | "signup") => {
+    const nextIsLogin = mode === "login";
+    if (!showAuth || nextIsLogin !== isLogin) switchAuthMode(nextIsLogin);
+    setShowAuth(true);
+    setFocusAuth(true);
   };
 
   /** Updates a form field and clears that field's error as the user types. */
@@ -376,7 +396,7 @@ const Landing = () => {
         <div className="container">
           <div className="row align-items-center g-5 py-5 py-lg-0">
             <div className="col-lg-6">
-              <span className="badge badge-eyebrow mb-3">AI-Powered Budgeting</span>
+              <span className="badge badge-eyebrow mb-3">Private AI budgeting</span>
 
               <h1 className="text-headline mb-3">
                 Your money, <br />
@@ -384,275 +404,287 @@ const Landing = () => {
               </h1>
 
               <p className="text-body-brand text-body-secondary mb-4 landing-subhead">
-                {BRAND_NAME} helps you understand spending, reduce waste,
-                and build better financial habits—securely and privately.
+                Connect your bank or upload a PDF statement. {BRAND_NAME} sorts every
+                transaction into one ledger, then turns it into charts, a health score and
+                plain-language advice. Your name, merchants and account numbers never reach
+                the AI.
               </p>
 
-              <div className="landing-stats d-flex align-items-center gap-4">
-                <div className="landing-stat">
-                  <span className="landing-stat__num">10k+</span>
-                  <span className="landing-stat__label text-body-secondary">Users</span>
-                </div>
-                <div className="landing-stat__divider" />
-                <div className="landing-stat">
-                  <span className="landing-stat__num">$2.4M</span>
-                  <span className="landing-stat__label text-body-secondary">Saved</span>
-                </div>
-                <div className="landing-stat__divider" />
-                <div className="landing-stat">
-                  <span className="landing-stat__num">98%</span>
-                  <span className="landing-stat__label text-body-secondary">Privacy-first</span>
-                </div>
+              <div className="d-flex flex-wrap gap-2 mb-4">
+                <button
+                  type="button"
+                  className="btn btn-primary text-nav px-4"
+                  onClick={() => openAuth("signup")}
+                >
+                  Create free account
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary landing-hero__secondary text-nav px-4"
+                  onClick={() => openAuth("login")}
+                >
+                  Log in
+                </button>
               </div>
+
+              <ul className="landing-facts list-unstyled mb-0">
+                <li>Bank sync through Plaid</li>
+                <li>PDF statement upload</li>
+                <li>Only numbers and categories go to the AI</li>
+              </ul>
             </div>
 
             <div className="col-lg-6">
-              <div className="auth-card glass-card glass-card--strong">
-                <div className="text-center mb-4">
-                  <BrandName layout="stacked" logoSize="md" showLogo />
-                </div>
-
-                {challenge ? (
-                  <LoginCodeStep
-                    email={form.email.trim()}
-                    challenge={challenge}
-                    onVerified={(result) =>
-                      completeSignIn({ name: result.name, email: result.email, provider: "email" })
-                    }
-                    onCancel={() => {
-                      setChallenge(null);
-                      setForm((prev) => ({ ...prev, password: "" }));
-                    }}
-                  />
-                ) : (
-                  <>
-                <ul className="nav nav-pills nav-fill auth-pills mb-4" role="tablist">
-                  <li className="nav-item" role="presentation">
-                    <button
-                      type="button"
-                      className={`nav-link w-100 ${isLogin ? "active" : ""}`}
-                      role="tab"
-                      aria-selected={isLogin}
-                      onClick={() => switchAuthMode(true)}
-                    >
-                      Login
-                    </button>
-                  </li>
-                  <li className="nav-item" role="presentation">
-                    <button
-                      type="button"
-                      className={`nav-link w-100 ${!isLogin ? "active" : ""}`}
-                      role="tab"
-                      aria-selected={!isLogin}
-                      onClick={() => switchAuthMode(false)}
-                    >
-                      Sign Up
-                    </button>
-                  </li>
-                </ul>
-
-                <form onSubmit={handleSubmit} noValidate>
-                  {!isLogin && (
-                    <div className="row g-2 mb-3">
-                      <div className="col-6">
-                        <label htmlFor="firstName" className="form-label">
-                          First Name
-                        </label>
-                        <input
-                          id="firstName"
-                          name="firstName"
-                          type="text"
-                          className={`form-control${fieldErrors.firstName ? " is-invalid" : ""}`}
-                          placeholder="Jane"
-                          autoComplete="given-name"
-                          maxLength={50}
-                          aria-invalid={Boolean(fieldErrors.firstName)}
-                          value={form.firstName}
-                          onChange={handleChange}
-                        />
-                        {fieldErrors.firstName && (
-                          <div className="field-error">{fieldErrors.firstName}</div>
-                        )}
-                      </div>
-                      <div className="col-6">
-                        <label htmlFor="lastName" className="form-label">
-                          Last Name
-                        </label>
-                        <input
-                          id="lastName"
-                          name="lastName"
-                          type="text"
-                          className={`form-control${fieldErrors.lastName ? " is-invalid" : ""}`}
-                          placeholder="Smith"
-                          autoComplete="family-name"
-                          maxLength={50}
-                          aria-invalid={Boolean(fieldErrors.lastName)}
-                          value={form.lastName}
-                          onChange={handleChange}
-                        />
-                        {fieldErrors.lastName && (
-                          <div className="field-error">{fieldErrors.lastName}</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mb-3">
-                    <label htmlFor="email" className="form-label">
-                      Email
-                    </label>
-                    <input
-                      id="email"
-                      name="email"
-                      type="email"
-                      className={`form-control${fieldErrors.email ? " is-invalid" : ""}`}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                      aria-invalid={Boolean(fieldErrors.email)}
-                      aria-describedby={fieldErrors.email ? "email-error" : undefined}
-                      value={form.email}
-                      onChange={handleChange}
-                    />
-                    {fieldErrors.email && (
-                      <div id="email-error" className="field-error">
-                        {fieldErrors.email}
-                      </div>
-                    )}
+              {!showAuth ? (
+                <HeroAnimation />
+              ) : (
+                <div ref={authCardRef} className="auth-card glass-card glass-card--strong">
+                  <div className="text-center mb-4">
+                    <BrandName layout="stacked" logoSize="md" showLogo />
                   </div>
 
-                  <div className="mb-3">
-                    <label htmlFor="password" className="form-label">
-                      Password
-                    </label>
-                    <div className="password-field">
-                      <input
-                        id="password"
-                        name="password"
-                        type={showPassword ? "text" : "password"}
-                        className={`form-control${fieldErrors.password ? " is-invalid" : ""}`}
-                        placeholder="••••••••"
-                        autoComplete={isLogin ? "current-password" : "new-password"}
-                        aria-invalid={Boolean(fieldErrors.password)}
-                        value={form.password}
-                        onChange={handleChange}
-                      />
+                  {challenge ? (
+                    <LoginCodeStep
+                      email={form.email.trim()}
+                      challenge={challenge}
+                      onVerified={(result) =>
+                        completeSignIn({ name: result.name, email: result.email, provider: "email" })
+                      }
+                      onCancel={() => {
+                        setChallenge(null);
+                        setForm((prev) => ({ ...prev, password: "" }));
+                      }}
+                    />
+                  ) : (
+                    <>
+                  <ul className="nav nav-pills nav-fill auth-pills mb-4" role="tablist">
+                    <li className="nav-item" role="presentation">
                       <button
                         type="button"
-                        className="password-field__toggle"
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className={`nav-link w-100 ${isLogin ? "active" : ""}`}
+                        role="tab"
+                        aria-selected={isLogin}
+                        onClick={() => switchAuthMode(true)}
                       >
-                        {showPassword ? "Hide" : "Show"}
+                        Login
                       </button>
-                    </div>
-
-                    {fieldErrors.password && (
-                      <div className="field-error">{fieldErrors.password}</div>
-                    )}
-
-                    {!isLogin && (
-                      <ul
-                        className={`password-checklist${passwordSubmitted ? " is-validated" : ""}`}
-                        aria-live="polite"
+                    </li>
+                    <li className="nav-item" role="presentation">
+                      <button
+                        type="button"
+                        className={`nav-link w-100 ${!isLogin ? "active" : ""}`}
+                        role="tab"
+                        aria-selected={!isLogin}
+                        onClick={() => switchAuthMode(false)}
                       >
-                        <li className={passwordChecks.minLength ? "is-met" : ""}>
-                          At least 8 characters
-                        </li>
-                        <li className={passwordChecks.hasUpper ? "is-met" : ""}>
-                          One uppercase letter
-                        </li>
-                        <li className={passwordChecks.hasLower ? "is-met" : ""}>
-                          One lowercase letter
-                        </li>
-                        <li className={passwordChecks.hasNumber ? "is-met" : ""}>
-                          One number
-                        </li>
-                        <li className={passwordChecks.hasSpecial ? "is-met" : ""}>
-                          One special character
-                        </li>
-                      </ul>
+                        Sign Up
+                      </button>
+                    </li>
+                  </ul>
+
+                  <form onSubmit={handleSubmit} noValidate>
+                    {!isLogin && (
+                      <div className="row g-2 mb-3">
+                        <div className="col-6">
+                          <label htmlFor="firstName" className="form-label">
+                            First Name
+                          </label>
+                          <input
+                            id="firstName"
+                            name="firstName"
+                            type="text"
+                            className={`form-control${fieldErrors.firstName ? " is-invalid" : ""}`}
+                            placeholder="Jane"
+                            autoComplete="given-name"
+                            maxLength={50}
+                            aria-invalid={Boolean(fieldErrors.firstName)}
+                            value={form.firstName}
+                            onChange={handleChange}
+                          />
+                          {fieldErrors.firstName && (
+                            <div className="field-error">{fieldErrors.firstName}</div>
+                          )}
+                        </div>
+                        <div className="col-6">
+                          <label htmlFor="lastName" className="form-label">
+                            Last Name
+                          </label>
+                          <input
+                            id="lastName"
+                            name="lastName"
+                            type="text"
+                            className={`form-control${fieldErrors.lastName ? " is-invalid" : ""}`}
+                            placeholder="Smith"
+                            autoComplete="family-name"
+                            maxLength={50}
+                            aria-invalid={Boolean(fieldErrors.lastName)}
+                            value={form.lastName}
+                            onChange={handleChange}
+                          />
+                          {fieldErrors.lastName && (
+                            <div className="field-error">{fieldErrors.lastName}</div>
+                          )}
+                        </div>
+                      </div>
                     )}
-                  </div>
 
-                  {notice && !error && !successMessage && (
-                    <div className="alert alert-info py-2 mb-3" role="status">
-                      {notice}
+                    <div className="mb-3">
+                      <label htmlFor="email" className="form-label">
+                        Email
+                      </label>
+                      <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        className={`form-control${fieldErrors.email ? " is-invalid" : ""}`}
+                        placeholder="you@example.com"
+                        autoComplete="email"
+                        aria-invalid={Boolean(fieldErrors.email)}
+                        aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                        value={form.email}
+                        onChange={handleChange}
+                      />
+                      {fieldErrors.email && (
+                        <div id="email-error" className="field-error">
+                          {fieldErrors.email}
+                        </div>
+                      )}
                     </div>
-                  )}
 
-                  {successMessage && (
-                    <div className="alert alert-success py-2 mb-3" role="status">
-                      {successMessage}
+                    <div className="mb-3">
+                      <label htmlFor="password" className="form-label">
+                        Password
+                      </label>
+                      <div className="password-field">
+                        <input
+                          id="password"
+                          name="password"
+                          type={showPassword ? "text" : "password"}
+                          className={`form-control${fieldErrors.password ? " is-invalid" : ""}`}
+                          placeholder="••••••••"
+                          autoComplete={isLogin ? "current-password" : "new-password"}
+                          aria-invalid={Boolean(fieldErrors.password)}
+                          value={form.password}
+                          onChange={handleChange}
+                        />
+                        <button
+                          type="button"
+                          className="password-field__toggle"
+                          onClick={() => setShowPassword((visible) => !visible)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                        >
+                          {showPassword ? "Hide" : "Show"}
+                        </button>
+                      </div>
+
+                      {fieldErrors.password && (
+                        <div className="field-error">{fieldErrors.password}</div>
+                      )}
+
+                      {!isLogin && (
+                        <ul
+                          className={`password-checklist${passwordSubmitted ? " is-validated" : ""}`}
+                          aria-live="polite"
+                        >
+                          <li className={passwordChecks.minLength ? "is-met" : ""}>
+                            At least 8 characters
+                          </li>
+                          <li className={passwordChecks.hasUpper ? "is-met" : ""}>
+                            One uppercase letter
+                          </li>
+                          <li className={passwordChecks.hasLower ? "is-met" : ""}>
+                            One lowercase letter
+                          </li>
+                          <li className={passwordChecks.hasNumber ? "is-met" : ""}>
+                            One number
+                          </li>
+                          <li className={passwordChecks.hasSpecial ? "is-met" : ""}>
+                            One special character
+                          </li>
+                        </ul>
+                      )}
                     </div>
-                  )}
 
-                  {error && (
-                    <div className="alert alert-danger py-2 mb-3" role="alert">
-                      {error}
-                    </div>
-                  )}
+                    {notice && !error && !successMessage && (
+                      <div className="alert alert-info py-2 mb-3" role="status">
+                        {notice}
+                      </div>
+                    )}
 
-                  {isLogin && (
-                    <div className="text-end mb-3">
-                      <Link to="/forgot-password" className="small text-primary text-decoration-none">
-                        Forgot password?
-                      </Link>
-                    </div>
-                  )}
+                    {successMessage && (
+                      <div className="alert alert-success py-2 mb-3" role="status">
+                        {successMessage}
+                      </div>
+                    )}
 
-                  <button
-                    type="submit"
-                    className="btn btn-primary w-100 text-nav"
-                    disabled={isAuthBusy}
-                  >
-                    {loading
-                      ? "Processing..."
-                      : isLoginCoolingDown
-                        ? "Try again shortly"
-                        : isLogin
-                          ? "Login to Dashboard"
-                          : "Create Account"}
-                  </button>
+                    {error && (
+                      <div className="alert alert-danger py-2 mb-3" role="alert">
+                        {error}
+                      </div>
+                    )}
 
-                  <div className="auth-divider" role="separator" aria-label="or">
-                    <span>or</span>
-                  </div>
+                    {isLogin && (
+                      <div className="text-end mb-3">
+                        <Link to="/forgot-password" className="small text-primary text-decoration-none">
+                          Forgot password?
+                        </Link>
+                      </div>
+                    )}
 
-                  <GoogleSignInButton
-                    disabled={isAuthBusy}
-                    onCredential={(idToken) => void handleGoogleCredential(idToken)}
-                    onError={(message) => {
-                      setGoogleLoading(false);
-                      setError(message);
-                    }}
-                  />
-
-                  {googleLoading && (
-                    <p className="text-center text-body-secondary small mt-2 mb-0">
-                      Connecting to Google...
-                    </p>
-                  )}
-
-                  <p className="text-center text-body-secondary small mt-3 mb-0">
-                    {isLogin
-                      ? "Don't have an account?"
-                      : "Already have an account?"}{" "}
                     <button
-                      type="button"
-                      className="btn btn-link p-0 align-baseline text-nav text-primary text-decoration-none"
-                      onClick={() => switchAuthMode(!isLogin)}
+                      type="submit"
+                      className="btn btn-primary w-100 text-nav"
+                      disabled={isAuthBusy}
                     >
-                      {isLogin ? "Sign up" : "Login"}
+                      {loading
+                        ? "Processing..."
+                        : isLoginCoolingDown
+                          ? "Try again shortly"
+                          : isLogin
+                            ? "Login to Dashboard"
+                            : "Create Account"}
                     </button>
-                  </p>
-                </form>
-                  </>
-                )}
 
-                <div className="auth-privacy mt-4">
-                  🔒 Your data is minimized and protected before AI processing.
+                    <div className="auth-divider" role="separator" aria-label="or">
+                      <span>or</span>
+                    </div>
+
+                    <GoogleSignInButton
+                      disabled={isAuthBusy}
+                      onCredential={(idToken) => void handleGoogleCredential(idToken)}
+                      onError={(message) => {
+                        setGoogleLoading(false);
+                        setError(message);
+                      }}
+                    />
+
+                    {googleLoading && (
+                      <p className="text-center text-body-secondary small mt-2 mb-0">
+                        Connecting to Google...
+                      </p>
+                    )}
+
+                    <p className="text-center text-body-secondary small mt-3 mb-0">
+                      {isLogin
+                        ? "Don't have an account?"
+                        : "Already have an account?"}{" "}
+                      <button
+                        type="button"
+                        className="btn btn-link p-0 align-baseline text-nav text-primary text-decoration-none"
+                        onClick={() => switchAuthMode(!isLogin)}
+                      >
+                        {isLogin ? "Sign up" : "Login"}
+                      </button>
+                    </p>
+                  </form>
+                    </>
+                  )}
+
+                  <div className="auth-privacy mt-4">
+                    🔒 Your data is minimized and protected before AI processing.
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

@@ -1,0 +1,505 @@
+/* =========================
+   HERO ANIMATION
+   Only transform and opacity transition (plus the ring's stroke-dashoffset,
+   which repaints a 64px SVG and never triggers layout).
+========================= */
+
+.hero-showcase {
+  --hero-anim-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+  transition: opacity 0.5s ease;
+}
+
+.hero-showcase.is-fading {
+  opacity: 0.35;
+}
+
+.hero-anim {
+  padding: 0;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg), var(--glass-inset);
+}
+
+/* ---- Sources card: bank link + PDF upload ---- */
+
+.hero-src {
+  padding: 14px;
+  box-shadow: var(--shadow-md), var(--glass-inset);
+}
+
+.hero-src__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hero-src__tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card-strong) 80%, transparent);
+  border: 1px solid var(--border-subtle);
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.3s var(--hero-anim-ease),
+    transform 0.3s var(--hero-anim-ease);
+}
+
+.hero-src__tile.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hero-src__icon {
+  font-size: 20px;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.hero-src__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hero-src__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Busy and done text share one slot and cross-fade. */
+.hero-src__status {
+  display: grid;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hero-src__busy,
+.hero-src__done {
+  grid-area: 1 / 1;
+  transition: opacity 0.25s ease;
+}
+
+.hero-src__busy {
+  color: var(--muted-foreground);
+}
+
+.hero-src__done {
+  color: var(--accent);
+  opacity: 0;
+}
+
+.hero-src__tile.is-done .hero-src__busy {
+  opacity: 0;
+}
+
+.hero-src__tile.is-done .hero-src__done {
+  opacity: 1;
+}
+
+.hero-src__track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--foreground-subtle);
+  overflow: hidden;
+}
+
+.hero-src__progress {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.7s ease-out;
+}
+
+.hero-src__tile.is-on .hero-src__progress {
+  transform: scaleX(1);
+}
+
+.hero-src__tile.is-done .hero-src__progress {
+  background: var(--accent);
+}
+
+/* Small connector between the two cards. */
+.hero-src__flow {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  opacity: 0.25;
+  transition: opacity 0.3s ease;
+}
+
+.hero-src__flow span::before {
+  content: "↓ ";
+  color: var(--primary);
+}
+
+.hero-src__flow.is-on {
+  opacity: 1;
+}
+
+.hero-anim__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hero-anim__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+
+.hero-anim__title {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.hero-anim__grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  grid-template-areas:
+    "ledger   spending"
+    "ledger   score"
+    "ai       ai";
+  gap: 12px;
+  padding: 14px;
+}
+
+.hero-anim__panel {
+  background: color-mix(in srgb, var(--card-strong) 80%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.hero-anim__label {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* ---- Ledger ---- */
+
+.hero-anim__ledger {
+  grid-area: ledger;
+}
+
+.hero-anim__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hero-anim__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--foreground-subtle);
+  opacity: 0;
+  transform: translateX(-14px);
+  transition:
+    opacity 0.32s var(--hero-anim-ease),
+    transform 0.32s var(--hero-anim-ease);
+}
+
+.hero-anim__row.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hero-anim__row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hero-anim__merchant {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-anim__account {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.hero-anim__tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-muted);
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    opacity 0.25s var(--hero-anim-ease),
+    transform 0.25s var(--hero-anim-ease);
+}
+
+.hero-anim__tag.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hero-anim__amount {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+/* ---- Spending bars ---- */
+
+.hero-anim__spending {
+  grid-area: spending;
+}
+
+.hero-anim__bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.hero-anim__bar-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hero-anim__bar-label {
+  color: var(--muted-foreground);
+}
+
+.hero-anim__track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--foreground-subtle);
+  overflow: hidden;
+}
+
+.hero-anim__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 0.55s var(--hero-anim-ease);
+}
+
+.hero-anim__fill--primary {
+  background: var(--primary);
+}
+
+.hero-anim__bar-value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  opacity: 0;
+  transition: opacity 0.3s ease 0.25s;
+}
+
+.hero-anim__bar-value.is-on {
+  opacity: 1;
+}
+
+/* ---- Health score ---- */
+
+.hero-anim__score {
+  grid-area: score;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hero-anim__ring {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+
+.hero-anim__ring-track,
+.hero-anim__ring-fill {
+  fill: none;
+  stroke-width: 7;
+}
+
+.hero-anim__ring-track {
+  stroke: var(--foreground-subtle);
+}
+
+.hero-anim__ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.85s var(--hero-anim-ease);
+}
+
+.hero-anim__score-num {
+  display: block;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.35s ease 0.35s,
+    transform 0.35s var(--hero-anim-ease) 0.35s;
+}
+
+.hero-anim__score-num.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- AI payload + tip ---- */
+
+.hero-anim__ai {
+  grid-area: ai;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.5s var(--hero-anim-ease),
+    transform 0.5s var(--hero-anim-ease);
+}
+
+.hero-anim__ai.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hero-anim__payload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hero-anim__field {
+  position: relative;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 3px 8px;
+  border-radius: 6px;
+  transition: opacity 0.35s ease 0.25s;
+}
+
+.hero-anim__field--keep {
+  color: var(--accent);
+  background: var(--accent-muted);
+}
+
+.hero-anim__field--drop {
+  color: var(--destructive);
+  background: var(--destructive-subtle);
+}
+
+/* Strike line draws across, then the field fades back. */
+.hero-anim__field--drop::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 1.5px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.25s var(--hero-anim-ease);
+}
+
+.hero-anim__field--drop.is-on {
+  opacity: 0.35;
+}
+
+.hero-anim__field--drop.is-on::after {
+  transform: scaleX(1);
+}
+
+.hero-anim__tip {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--foreground);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.5s var(--hero-anim-ease),
+    transform 0.5s var(--hero-anim-ease);
+}
+
+.hero-anim__tip.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hero-anim__tip strong {
+  color: var(--primary);
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 576px) {
+  .hero-src__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-anim__grid {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "ledger"
+      "spending"
+      "score"
+      "ai";
+  }
+}
+
+/* ---- Reduced motion: the component already renders the final frame. ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-showcase,
+  .hero-showcase *,
+  .hero-showcase *::after {
+    transition: none !important;
+  }
+}

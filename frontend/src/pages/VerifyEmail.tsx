@@ -90,7 +90,7 @@ const VerifyEmail = () => {
             <>
               <h1 className="h4 text-headline">Email verified</h1>
               <p className="text-body-brand">Your account is ready.</p>
-              <Link className="btn btn-primary text-nav" to="/">
+              <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                 Continue to log in
               </Link>
             </>
