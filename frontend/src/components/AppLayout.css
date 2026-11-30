@@ -158,6 +158,24 @@
   letter-spacing: -0.02em;
 }
 
+/* The signed-in user's name, pushed to the right end of the top bar; links to Settings. */
+.app-topbar__user {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-topbar__user:hover,
+.app-topbar__user:focus-visible {
+  text-decoration: underline;
+}
+
 /* =========================
    DESKTOP: collapsed icon rail
 ========================= */

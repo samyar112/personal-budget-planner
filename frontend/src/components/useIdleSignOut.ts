@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { checkIdleSession, fetchCurrentUser, logoutUser } from "../api/auth";
-import { clearAuthSession } from "./BrandName";
+import { useAuth } from "../auth/authContext";
 
 /** While the user is active, tell the server at most this often. The server bumps at most once a minute anyway. */
 const PING_INTERVAL_MS = 5 * 60 * 1000;
@@ -22,6 +22,7 @@ const deadlineOf = (idleExpiresAt: string | null | undefined) =>
  */
 const useIdleSignOut = () => {
   const navigate = useNavigate();
+  const { signedOut } = useAuth();
   const deadline = useRef<number | null>(null);
   const lastPing = useRef(0);
   const busy = useRef(false);
@@ -36,8 +37,9 @@ const useIdleSignOut = () => {
       } catch {
         // The server has usually ended the session already; clearing the client is what matters here.
       }
-      clearAuthSession();
+      // Navigate first, so the notice survives RequireAuth's own redirect for a signed-out tab.
       navigate("/", { replace: true, state: { notice: IDLE_SIGN_OUT_NOTICE } });
+      signedOut();
     };
 
     const ping = async () => {
@@ -88,7 +90,7 @@ const useIdleSignOut = () => {
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [navigate]);
+  }, [navigate, signedOut]);
 };
 
 export default useIdleSignOut;

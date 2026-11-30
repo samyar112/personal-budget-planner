@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import BrandName, { AUTH_USER_STORAGE_KEY } from "../BrandName";
+import BrandName from "../BrandName";
+import { useAuth } from "../../auth/authContext";
 import GoogleSignInButton from "../GoogleSignInButton";
 import LoginCodeStep from "../LoginCodeStep";
 import { ApiError, googleSignIn, loginUser, registerUser, type LoginChallenge } from "../../api/auth";
@@ -82,6 +83,7 @@ type AuthCardProps = {
  */
 const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss }: AuthCardProps) => {
   const navigate = useNavigate();
+  const { signedIn } = useAuth();
   const [isLogin, setIsLogin] = useState(initialMode === "login");
   /** Set after a correct password when a login code was emailed; no cookies exist yet. */
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
@@ -175,11 +177,12 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
     return isValid;
   };
 
-  /** Caches display profile and navigates to the dashboard. JWT lives in HttpOnly cookie. */
-  const completeSignIn = (
-    user: { name: string; email: string; provider: "email" | "google" },
-  ) => {
-    localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
+  /**
+   * The HttpOnly cookies are set by now. Loads the session from the server and tells other tabs, then opens the
+   * dashboard. Nothing about the user is kept in browser storage.
+   */
+  const completeSignIn = async () => {
+    await signedIn();
     navigate("/home");
   };
 
@@ -191,8 +194,8 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
     setGoogleLoading(true);
 
     try {
-      const result = await googleSignIn(idToken);
-      completeSignIn({ name: result.name, email: result.email, provider: "google" });
+      await googleSignIn(idToken);
+      await completeSignIn();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Google sign-in failed. Please try again.");
     } finally {
@@ -247,11 +250,7 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
         return;
       }
 
-      completeSignIn({
-        name: result.result.name,
-        email: result.result.email,
-        provider: "email",
-      });
+      await completeSignIn();
     } catch (err) {
       if (err instanceof ApiError) {
         const hasFieldErrors = Object.keys(err.fieldErrors).length > 0;
@@ -301,9 +300,7 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
         <LoginCodeStep
           email={form.email.trim()}
           challenge={challenge}
-          onVerified={(result) =>
-            completeSignIn({ name: result.name, email: result.email, provider: "email" })
-          }
+          onVerified={() => void completeSignIn()}
           onCancel={() => {
             setChallenge(null);
             setForm((prev) => ({ ...prev, password: "" }));

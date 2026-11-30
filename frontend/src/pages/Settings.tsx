@@ -115,7 +115,7 @@ const Settings = () => {
                   </li>
                 ))}
               </ul>
-              <Link to="/pricing" className="small">
+              <Link to="/pricing" state={{ from: "/settings" }} className="small">
                 Pricing details and questions
               </Link>
               {action.error && (

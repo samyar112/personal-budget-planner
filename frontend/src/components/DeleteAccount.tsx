@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { confirmDeletion, formatPurgeDate, requestDeletionCode } from "../api/account";
 import { ApiError } from "../api/auth";
-import { clearAuthSession } from "./BrandName";
+import { useAuth } from "../auth/authContext";
 
 type Step = { kind: "idle" } | { kind: "code"; challengeId: string };
 
@@ -12,6 +12,7 @@ type Step = { kind: "idle" } | { kind: "code"; challengeId: string };
  */
 const DeleteAccount = ({ email }: { email: string }) => {
   const navigate = useNavigate();
+  const { signedOut } = useAuth();
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [code, setCode] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -39,13 +40,14 @@ const DeleteAccount = ({ email }: { email: string }) => {
     setError("");
     try {
       const purgeAt = await confirmDeletion(step.challengeId, code.trim());
-      clearAuthSession();
+      // Navigate first, so the notice survives RequireAuth's own redirect for a signed-out tab.
       navigate("/", {
         replace: true,
         state: {
           notice: `Your account will be deleted on ${formatPurgeDate(purgeAt)}. Sign in before then to restore it.`,
         },
       });
+      signedOut();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not delete your account. Try again.");
       setBusy(false);
