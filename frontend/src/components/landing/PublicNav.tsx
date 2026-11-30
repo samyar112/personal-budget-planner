@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import BrandName from "../BrandName";
 import type { AuthMode } from "../auth/AuthCard";
+import { hasCachedSignIn } from "./cachedSignIn";
 import SectionLink from "./SectionLink";
 
-/** Top bar for every public marketing page. Only links a signed-out visitor can reach. */
+/** Top bar for every public marketing page. A signed-in visitor gets Back to app instead of Log in and the trial. */
 const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => {
   const { pathname } = useLocation();
+  const [signedIn] = useState(hasCachedSignIn);
 
   return (
     <nav className="navbar navbar-expand-lg glass-panel landing-nav">
@@ -48,20 +51,30 @@ const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => 
                 Support
               </SectionLink>
             </li>
-            <li className="nav-item">
-              <button type="button" className="nav-link text-nav btn btn-link" onClick={() => onOpenAuth("login")}>
-                Log in
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm text-nav px-3"
-                onClick={() => onOpenAuth("signup")}
-              >
-                Start free trial
-              </button>
-            </li>
+            {signedIn ? (
+              <li className="nav-item">
+                <Link className="btn btn-primary btn-sm text-nav px-3" to="/home">
+                  Back to app
+                </Link>
+              </li>
+            ) : (
+              <>
+                <li className="nav-item">
+                  <button type="button" className="nav-link text-nav btn btn-link" onClick={() => onOpenAuth("login")}>
+                    Log in
+                  </button>
+                </li>
+                <li className="nav-item">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm text-nav px-3"
+                    onClick={() => onOpenAuth("signup")}
+                  >
+                    Start free trial
+                  </button>
+                </li>
+              </>
+            )}
           </ul>
         </div>
       </div>
