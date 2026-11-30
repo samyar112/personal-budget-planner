@@ -68,7 +68,7 @@ const readCollapsed = () => {
  */
 const AppLayout = () => {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [resendStatus, setResendStatus] = useState("");
@@ -245,6 +245,9 @@ const AppLayout = () => {
             <NavIcon name="menu" />
           </button>
           <h1 className="app-topbar__title">{pageTitle}</h1>
+          <Link to={SETTINGS_ITEM.to} className="app-topbar__user" title={`${me.name} (account settings)`}>
+            {me.name}
+          </Link>
         </header>
 
         <main className="app-content">
@@ -265,7 +268,7 @@ const AppLayout = () => {
             <div className="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
               <span>
                 {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.{" "}
-                <Link to="/pricing" className="alert-link fw-normal">
+                <Link to="/pricing" state={{ from: pathname + search }} className="alert-link fw-normal">
                   See what&rsquo;s included
                 </Link>
               </span>
