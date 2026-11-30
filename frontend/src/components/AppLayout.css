@@ -290,7 +290,6 @@
 .trial-reminder::backdrop {
   background: color-mix(in srgb, var(--foreground) 35%, transparent);
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .trial-reminder__title {

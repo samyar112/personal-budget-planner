@@ -18,6 +18,7 @@ import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Settings from "./pages/Settings";
 import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
+import ScrollToTop from "./components/ScrollToTop";
 
 // Recharts is most of the bundle and only this page uses it, so it loads when the page is opened.
 const Spending = lazy(() => import("./pages/Spending"));
@@ -67,6 +68,7 @@ const App = () => {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<Landing />} />
           {/* Every signed-in page shares the sidebar layout; RequireAuth runs once for all of them. */}
