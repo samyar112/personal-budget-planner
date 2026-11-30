@@ -23,7 +23,8 @@ public sealed record LoginCodeResult(LoginCodeStatus Status, User? User = null, 
 public sealed record IssuedLoginChallenge(Guid ChallengeId, DateTime ResendAvailableAt);
 
 /// <summary>
-/// Second step of password login: emails a 6-digit code and consumes it. The code is stored only
+/// Emailed 6-digit codes: the second step of password login, and the confirmation for deleting an account.
+/// Each challenge carries a <see cref="LoginChallengePurpose"/>, and a code only ever satisfies its own. The code is stored only
 /// as an HMAC keyed with the server secret and bound to the challenge id, so a leaked table cannot
 /// be brute-forced offline and a code never opens a different challenge.
 /// </summary>
@@ -41,7 +42,8 @@ public sealed class LoginCodeService(
     /// logged, not thrown: the challenge exists and the user can resend (no cooldown is recorded
     /// for a code that was never sent).
     /// </summary>
-    public async Task<IssuedLoginChallenge> IssueAsync(User user, CancellationToken cancellationToken)
+    public async Task<IssuedLoginChallenge> IssueAsync(
+        User user, LoginChallengePurpose purpose, CancellationToken cancellationToken)
     {
         // A parallel login for the same account may supersede the same challenges first; start over
         // from what is now in the database.
@@ -49,7 +51,7 @@ public sealed class LoginCodeService(
         {
             try
             {
-                return await TryIssueAsync(user, cancellationToken);
+                return await TryIssueAsync(user, purpose, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -57,22 +59,23 @@ public sealed class LoginCodeService(
             }
         }
 
-        return await TryIssueAsync(user, cancellationToken);
+        return await TryIssueAsync(user, purpose, cancellationToken);
     }
 
-    private async Task<IssuedLoginChallenge> TryIssueAsync(User user, CancellationToken cancellationToken)
+    private async Task<IssuedLoginChallenge> TryIssueAsync(
+        User user, LoginChallengePurpose purpose, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
 
         var pending = await db.LoginChallenges
-            .Where(challenge => challenge.UserId == user.Id && challenge.UsedAt == null)
+            .Where(challenge => challenge.UserId == user.Id && challenge.Purpose == purpose && challenge.UsedAt == null)
             .ToListAsync(cancellationToken);
         foreach (var challenge in pending)
         {
             challenge.UsedAt = now;
         }
 
-        var created = new LoginChallenge { UserId = user.Id, CodeHash = string.Empty };
+        var created = new LoginChallenge { UserId = user.Id, Purpose = purpose, CodeHash = string.Empty };
         db.LoginChallenges.Add(created);
         await SendNewCodeAsync(created, user, now, cancellationToken);
 
@@ -82,17 +85,20 @@ public sealed class LoginCodeService(
     /// <summary>
     /// Checks a code. Attempts and use are concurrency tokens, so parallel guesses cannot all be
     /// counted against the same stale value: the loser reloads and is judged on the current row.
+    /// <paramref name="ownerId"/>, when given, must own the challenge: a signed-in user confirms only their own.
     /// </summary>
     public async Task<LoginCodeResult> VerifyAsync(
         Guid challengeId,
         string? code,
+        LoginChallengePurpose purpose,
+        Guid? ownerId,
         CancellationToken cancellationToken)
     {
         for (var attempt = 0; attempt < MaxConflictRetries; attempt++)
         {
             try
             {
-                return await TryVerifyAsync(challengeId, code, cancellationToken);
+                return await TryVerifyAsync(challengeId, code, purpose, ownerId, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -106,13 +112,15 @@ public sealed class LoginCodeService(
     private async Task<LoginCodeResult> TryVerifyAsync(
         Guid challengeId,
         string? code,
+        LoginChallengePurpose purpose,
+        Guid? ownerId,
         CancellationToken cancellationToken)
     {
         var security = securityOptions.Value;
         var now = DateTime.UtcNow;
 
-        var challenge = await FindUsableAsync(challengeId, now, cancellationToken);
-        if (challenge is null)
+        var challenge = await FindUsableAsync(challengeId, purpose, now, cancellationToken);
+        if (challenge is null || (ownerId is { } owner && challenge.UserId != owner))
         {
             return new LoginCodeResult(LoginCodeStatus.Invalid);
         }
@@ -150,12 +158,12 @@ public sealed class LoginCodeService(
         return new LoginCodeResult(LoginCodeStatus.Success, user);
     }
 
-    /// <summary>Emails a fresh code for the same challenge, replacing the old one.</summary>
+    /// <summary>Emails a fresh login code for the same challenge, replacing the old one.</summary>
     public async Task<LoginCodeResult> ResendAsync(Guid challengeId, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
 
-        var challenge = await FindUsableAsync(challengeId, now, cancellationToken);
+        var challenge = await FindUsableAsync(challengeId, LoginChallengePurpose.Login, now, cancellationToken);
         if (challenge is null)
         {
             return new LoginCodeResult(LoginCodeStatus.Invalid);
@@ -182,11 +190,13 @@ public sealed class LoginCodeService(
             ResendAvailableAt: ResendAvailableAt(challenge, now));
     }
 
-    private Task<LoginChallenge?> FindUsableAsync(Guid challengeId, DateTime now, CancellationToken cancellationToken) =>
+    private Task<LoginChallenge?> FindUsableAsync(
+        Guid challengeId, LoginChallengePurpose purpose, DateTime now, CancellationToken cancellationToken) =>
         db.LoginChallenges
             .Include(challenge => challenge.User)
             .FirstOrDefaultAsync(
                 challenge => challenge.Id == challengeId
+                    && challenge.Purpose == purpose
                     && challenge.UsedAt == null
                     && challenge.ExpiresAt > now
                     && challenge.Attempts < securityOptions.Value.LoginCodeMaxAttempts,
@@ -208,13 +218,16 @@ public sealed class LoginCodeService(
 
         try
         {
-            await emailSender.SendAsync(EmailTemplates.LoginCode(user.Email, code, lifetime), cancellationToken);
+            var message = challenge.Purpose == LoginChallengePurpose.DeleteAccount
+                ? EmailTemplates.DeletionCode(user.Email, code, lifetime)
+                : EmailTemplates.LoginCode(user.Email, code, lifetime);
+            await emailSender.SendAsync(message, cancellationToken);
             challenge.LastSentAt = now;
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(exception, "Login code email failed for user {UserId}.", user.Id);
+            logger.LogError(exception, "{Purpose} code email failed for user {UserId}.", challenge.Purpose, user.Id);
         }
     }
 

@@ -74,6 +74,44 @@ public static class EmailTemplates
         return new EmailMessage(to, "Signing in to VaultBudget", text, html);
     }
 
+    public static EmailMessage DeletionCode(string to, string code, TimeSpan validFor)
+    {
+        const string intro = "Use this code to confirm deleting your VaultBudget account.";
+        const string ignoreNote =
+            "If you did not ask for this, someone is signed in to your account. Do not share this code, "
+            + "and change your password or sign out of Google on devices you do not recognise.";
+        var expiry = $"This code expires in {Describe(validFor)}.";
+
+        var text = $"{intro}\n\nCode: {code}\n\n{expiry}\n{ignoreNote}\n";
+        var html = $"""
+            <p>{WebUtility.HtmlEncode(intro)}</p>
+            <p style="font-size:24px;letter-spacing:4px"><strong>{WebUtility.HtmlEncode(code)}</strong></p>
+            <p>{WebUtility.HtmlEncode(expiry)}<br>{WebUtility.HtmlEncode(ignoreNote)}</p>
+            """;
+
+        return new EmailMessage(to, "Confirm deleting your VaultBudget account", text, html);
+    }
+
+    public static EmailMessage DeletionScheduled(string to, DateTime purgeAt)
+    {
+        var date = purgeAt.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        const string done =
+            "Your subscription has been cancelled and your banks have been disconnected, along with their transactions.";
+        var when = $"The rest of your account and data will be permanently deleted on {date} (UTC).";
+        const string restore =
+            "Changed your mind? Sign in before then to restore your account. You will need to reconnect your banks, "
+            + "and subscribe again if your free trial has ended.";
+
+        var text = $"{done}\n\n{when}\n\n{restore}\n";
+        var html = $"""
+            <p>{WebUtility.HtmlEncode(done)}</p>
+            <p>{WebUtility.HtmlEncode(when)}</p>
+            <p>{WebUtility.HtmlEncode(restore)}</p>
+            """;
+
+        return new EmailMessage(to, "Your VaultBudget account is scheduled for deletion", text, html);
+    }
+
     private static EmailMessage Build(
         string to, string subject, string intro, string action, string link, TimeSpan validFor, string ignoreNote)
     {

@@ -19,7 +19,7 @@ namespace backend.Tests;
  * 3. After the trial the exempt endpoints still work: /me, listing banks, disconnecting a bank, billing.
  * 4. A subscribed user ("active" or "trialing") past the trial is not gated.
  * 5. An admin past the trial is not gated.
- * 6. The exempt set is exactly the expected list (auth, billing, bank list/unlink, admin-only), so a new
+ * 6. The exempt set is exactly the expected list (auth, account deletion, billing, bank list/unlink, admin-only), so a new
  *    endpoint is gated unless someone decides otherwise.
  */
 public sealed class PaywallTests : IClassFixture<AuthWebApplicationFactory>
@@ -135,6 +135,7 @@ public sealed class PaywallTests : IClassFixture<AuthWebApplicationFactory>
         };
         var expected = auth
             .Concat(["Billing.Checkout", "Billing.Portal", "Billing.Webhook", "Plaid.ListItems", "Plaid.Unlink"])
+            .Concat(["Account.ConfirmDeletion", "Account.RequestDeletionCode", "Account.Restore"])
             .Concat(["Admin.Activate", "Admin.Deactivate", "Admin.ListErrors", "Admin.ListSessions", "Admin.ListUsers"])
             .Order()
             .ToList();

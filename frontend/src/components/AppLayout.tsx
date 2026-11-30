@@ -6,6 +6,7 @@ import AmbientBackground from "./AmbientBackground";
 import BrandLogo from "./BrandLogo";
 import BrandName, { clearAuthSession } from "./BrandName";
 import NavIcon, { type NavIconName } from "./NavIcon";
+import RestoreAccount from "./RestoreAccount";
 import useStripeRedirect from "./useStripeRedirect";
 import TrialReminder from "./TrialReminder";
 import useIdleSignOut from "./useIdleSignOut";
@@ -74,6 +75,8 @@ const AppLayout = () => {
   const [resendStatus, setResendStatus] = useState("");
   const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
   const [userId, setUserId] = useState("");
+  /** ISO purge time while a deletion is pending. The API then answers only /me and restore, so pages are not shown. */
+  const [deletionScheduledFor, setDeletionScheduledFor] = useState<string | null>(null);
   /**
    * Whether the trial has ended without a subscription. The API enforces this (402); the layout mirrors it so
    * pages don't load just to fail. Unknown until /me answers, so pages wait rather than flash errors.
@@ -87,6 +90,7 @@ const AppLayout = () => {
     fetchCurrentUser()
       .then((me) => {
         setUserId(me.id);
+        setDeletionScheduledFor(me.deletionScheduledFor);
         setIsAdmin(me.role === "Admin");
         setUnverifiedEmail(me.emailVerified ? null : me.email);
         setTrialDaysRemaining(me.subscribed ? null : me.trialDaysRemaining);
@@ -260,7 +264,7 @@ const AppLayout = () => {
         </header>
 
         <main className="app-content">
-          {unverifiedEmail && (
+          {!deletionScheduledFor && unverifiedEmail && (
             <div className="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
               <span>
                 Verify <strong>{unverifiedEmail}</strong> to unlock your finances. Check your inbox for the link.
@@ -273,7 +277,7 @@ const AppLayout = () => {
           )}
 
           {/* Once locked, the Accounts page explains it; no banner on top of that. */}
-          {trialDaysRemaining !== null && trialDaysRemaining > 0 && (
+          {!deletionScheduledFor && trialDaysRemaining !== null && trialDaysRemaining > 0 && (
             <div className="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
               <span>
                 {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.
@@ -294,11 +298,13 @@ const AppLayout = () => {
             </div>
           )}
 
-          {userId && trialDaysRemaining !== null && trialDaysRemaining > 0 && (
+          {!deletionScheduledFor && userId && trialDaysRemaining !== null && trialDaysRemaining > 0 && (
             <TrialReminder userId={userId} daysRemaining={trialDaysRemaining} />
           )}
 
-          {access === "loading" ? null : locked && !UNLOCKED_PATHS.has(pathname) ? (
+          {access === "loading" ? null : deletionScheduledFor ? (
+            <RestoreAccount purgeAt={deletionScheduledFor} onRestored={refreshAccess} />
+          ) : locked && !UNLOCKED_PATHS.has(pathname) ? (
             <Navigate to={UNLOCKED_PATH} replace />
           ) : (
             <Outlet context={{ locked, refreshAccess } satisfies AppAccess} />

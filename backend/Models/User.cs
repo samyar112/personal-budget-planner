@@ -31,4 +31,10 @@ public class User
 
     /// <summary>Creation time of the Stripe event that last set the status. Older events arriving late are ignored.</summary>
     public DateTime? SubscriptionUpdatedAt { get; set; }
+
+    /// <summary>
+    /// When the user asked to delete their account. Stripe and Plaid are already disconnected by then; the account
+    /// is locked to a restore screen and purged once the grace period in <c>AccountDeletion</c> has passed.
+    /// </summary>
+    public DateTime? DeletionRequestedAt { get; set; }
 }

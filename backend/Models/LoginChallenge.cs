@@ -1,5 +1,12 @@
 namespace backend.Models;
 
+/// <summary>What an emailed code unlocks. A code for one purpose never satisfies the other.</summary>
+public enum LoginChallengePurpose
+{
+    Login,
+    DeleteAccount,
+}
+
 /// <summary>
 /// Pending second step of a password login. Holds only a keyed hash of the emailed code.
 /// Single-use: <see cref="UsedAt"/> is stamped when the code is consumed, superseded by a
@@ -12,6 +19,8 @@ public class LoginChallenge
     public Guid UserId { get; set; }
 
     public User User { get; set; } = null!;
+
+    public LoginChallengePurpose Purpose { get; set; } = LoginChallengePurpose.Login;
 
     /// <summary>Base64 HMAC-SHA256 of the code, keyed with the server secret and bound to <see cref="Id"/>.</summary>
     public required string CodeHash { get; set; }

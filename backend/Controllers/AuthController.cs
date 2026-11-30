@@ -18,6 +18,7 @@ namespace backend.Controllers;
 [ApiController]
 [Route("api/auth")]
 [AllowWithoutSubscription] // An expired user must still sign in, see /me and sign out.
+[AllowWhileDeletionPending] // So must a user awaiting deletion, to reach the restore screen.
 public sealed class AuthController(
     AppDbContext db,
     IPasswordHasher<User> passwordHasher,
@@ -29,6 +30,7 @@ public sealed class AuthController(
     LoginCodeService loginCode,
     IAccountEmailQueue accountEmails,
     IGoogleTokenVerifier googleVerifier,
+    IOptions<AccountDeletionOptions> deletionOptions,
     IHostEnvironment environment) : ControllerBase
 {
     private const string InvalidCredentialsMessage = "Invalid email or password.";
@@ -177,7 +179,7 @@ public sealed class AuthController(
         // The code goes to the verified mailbox, so it only proves anything once that is established.
         if (user.EmailVerifiedAt is not null)
         {
-            var challenge = await loginCode.IssueAsync(user, cancellationToken);
+            var challenge = await loginCode.IssueAsync(user, LoginChallengePurpose.Login, cancellationToken);
             return Accepted(new LoginChallengeResponse(challenge.ChallengeId, challenge.ResendAvailableAt));
         }
 
@@ -200,7 +202,8 @@ public sealed class AuthController(
         [FromBody] VerifyLoginCodeRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await loginCode.VerifyAsync(request.ChallengeId, request.Code, cancellationToken);
+        var result = await loginCode.VerifyAsync(
+            request.ChallengeId, request.Code, LoginChallengePurpose.Login, ownerId: null, cancellationToken);
         return result.Status switch
         {
             LoginCodeStatus.Success => await SignInAsync(result.User!, LoginMethod.EmailCode, cancellationToken),
@@ -459,7 +462,8 @@ public sealed class AuthController(
             Trial.EndsAt(user),
             Trial.DaysRemaining(user, DateTime.UtcNow),
             Trial.IsSubscribed(user),
-            idleExpiresAt));
+            idleExpiresAt,
+            user.DeletionRequestedAt + deletionOptions.Value.GracePeriod));
     }
 
     /// <summary>
