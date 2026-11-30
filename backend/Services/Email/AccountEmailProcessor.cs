@@ -39,7 +39,10 @@ public sealed class AccountEmailProcessor(
                     break;
                 case AccountEmailKind.RegistrationNotice:
                     await emailSender.SendAsync(
-                        EmailTemplates.AccountExists(user.Email, emailOptions.Value.FrontendBaseUrl),
+                        EmailTemplates.AccountExists(
+                            user.Email,
+                            emailOptions.Value.FrontendBaseUrl,
+                            hasPassword: !string.IsNullOrEmpty(user.PasswordHash)),
                         cancellationToken);
                     break;
             }

@@ -79,7 +79,7 @@ export class ApiError extends Error {
   }
 }
 
-export const NETWORK_ERROR_MESSAGE = "Can't reach VaultBudget. Check your connection and try again.";
+export const NETWORK_ERROR_MESSAGE = "Can't reach VaultBudget AI. Check your connection and try again.";
 const SERVER_ERROR_MESSAGE = "Something went wrong on our side. Try again shortly.";
 
 /**

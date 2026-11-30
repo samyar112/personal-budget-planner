@@ -96,7 +96,7 @@ const Privacy = () => {
           <div>
             <h4 className="mb-1">What the AI sees</h4>
             <p className="card-section-sub mb-3">
-              This is everything that would leave VaultBudget for AI analysis. Nothing has been sent.
+              This is everything that would leave VaultBudget AI for AI analysis. Nothing has been sent.
             </p>
             <div className="privacy-badges">
               <span className={`privacy-badge ${report.passed ? "privacy-badge--ok" : "privacy-badge--blocked"}`}>
