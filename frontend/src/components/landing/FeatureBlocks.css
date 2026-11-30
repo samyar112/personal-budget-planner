@@ -1,0 +1,420 @@
+/* =========================
+   LANDING FEATURE BLOCKS
+========================= */
+
+.landing-features {
+  padding: 40px 0 64px;
+}
+
+.fb-intro {
+  max-width: 620px;
+  margin: 0 auto 40px;
+}
+
+.fb-intro__title {
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  margin-bottom: 12px;
+}
+
+.fb-block,
+.landing-features {
+  scroll-margin-top: 96px;
+}
+
+.fb-block + .fb-block {
+  margin-top: 40px;
+}
+
+
+.fb-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-bottom: 12px;
+}
+
+.fb-body {
+  font-size: 16px;
+  line-height: 1.65;
+  margin-bottom: 18px;
+}
+
+.fb-points li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--foreground);
+  padding: 4px 0;
+}
+
+.fb-points li::before {
+  content: "✓";
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.fb-note {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* ---- Preview frame ---- */
+
+.fb-preview {
+  padding: 16px;
+  box-shadow: var(--shadow-lg), var(--glass-inset);
+  user-select: none;
+}
+
+.fb-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.fb-panel {
+  background: color-mix(in srgb, var(--card-strong) 80%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.fb-label {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* ---- Horizontal bars (spending, health pillars) ---- */
+
+.fb-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.fb-bars li {
+  display: grid;
+  grid-template-columns: 70px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.fb-bars__label {
+  color: var(--muted-foreground);
+}
+
+.fb-bars__value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.fb-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--foreground-subtle);
+  overflow: hidden;
+}
+
+.fb-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.fb-fill--primary {
+  background: var(--primary);
+}
+
+/* ---- Income vs spending columns ---- */
+
+.fb-columns {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  height: 120px;
+}
+
+.fb-columns__month {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fb-columns__pair {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+
+.fb-col {
+  width: 8px;
+  border-radius: 3px 3px 0 0;
+}
+
+.fb-col--income {
+  background: var(--accent);
+}
+
+.fb-col--spending {
+  background: var(--primary);
+}
+
+.fb-columns__label {
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.fb-legend {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.fb-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.fb-dot--income {
+  background: var(--accent);
+}
+
+.fb-dot--spending {
+  background: var(--primary);
+}
+
+/* ---- Bills ---- */
+
+.fb-bills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.fb-bills li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--foreground-subtle);
+}
+
+.fb-bills__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fb-bills__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-bills__cadence {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.fb-bills__next {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.fb-bills__amount {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.fb-bills__total {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.fb-bills__total strong {
+  color: var(--foreground);
+}
+
+/* ---- Health ---- */
+
+.fb-health {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 24px;
+}
+
+.fb-health__score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fb-ring {
+  width: 88px;
+  height: 88px;
+  transform: rotate(-90deg);
+}
+
+.fb-ring__track,
+.fb-ring__fill {
+  fill: none;
+  stroke-width: 9;
+}
+
+.fb-ring__track {
+  stroke: var(--foreground-subtle);
+}
+
+.fb-ring__fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+
+.fb-health__num {
+  display: block;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--foreground);
+  margin-bottom: 6px;
+}
+
+.fb-health__band {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* ---- AI ---- */
+
+.fb-compare {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.fb-compare__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fb-compare__item {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 0;
+  color: var(--foreground);
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.fb-compare__item:last-child {
+  border-bottom: 0;
+}
+
+.fb-compare__item--drop {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+
+.fb-compare__arrow {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.fb-tip {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.fb-tip strong {
+  color: var(--primary);
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 991px) {
+  .fb-block + .fb-block {
+    margin-top: 32px;
+  }
+}
+
+@media (max-width: 576px) {
+  .landing-features {
+    padding: 32px 0 48px;
+  }
+
+  .fb-intro {
+    margin-bottom: 32px;
+  }
+
+  .fb-intro__title {
+    font-size: 28px;
+  }
+
+  .fb-title {
+    font-size: 23px;
+  }
+
+  .fb-split,
+  .fb-health,
+  .fb-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .fb-compare__arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
+  .fb-bills li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .fb-bills__next {
+    display: none;
+  }
+}

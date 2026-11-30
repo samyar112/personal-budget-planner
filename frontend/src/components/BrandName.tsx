@@ -1,6 +1,12 @@
 import BrandLogo from "./BrandLogo";
 
 export const BRAND_NAME = "VaultBudget AI";
+/** Project inbox for support and privacy requests. Public on purpose. */
+export const CONTACT_EMAIL = "vaultbudgetai@gmail.com";
+export const BRAND_TAGLINE = "Your money, in the clear. Your identity, in the vault.";
+/** The two halves, in the wordmark's colours: orange first, then green. */
+const TAGLINE_CLEAR = "Your money, in the clear.";
+const TAGLINE_VAULT = "Your identity, in the vault.";
 /** UX-only cache (display name). Not used for API authorization. */
 export const AUTH_USER_STORAGE_KEY = "vaultbudget-user";
 
@@ -19,6 +25,8 @@ type BrandNameProps = {
   showLogo?: boolean;
   logoSize?: "sm" | "md" | "lg" | "xl";
   layout?: "inline" | "stacked";
+  /** Show the tagline in small italics underneath the logo and name. */
+  tagline?: boolean;
 };
 
 const BrandName = ({
@@ -26,7 +34,9 @@ const BrandName = ({
   showLogo = true,
   logoSize = "sm",
   layout = "inline",
-}: BrandNameProps) => (
+  tagline = false,
+}: BrandNameProps) => {
+  const name = (
   <span
     className={[
       "brand-name",
@@ -42,6 +52,19 @@ const BrandName = ({
       <span className="brand-name__ai">AI</span>
     </span>
   </span>
-);
+  );
+
+  if (!tagline) return name;
+
+  return (
+    <span className={`brand-lockup${layout === "stacked" ? " brand-lockup--stacked" : ""}`}>
+      {name}
+      <span className="brand-name__tagline" aria-label={BRAND_TAGLINE}>
+        <span className="brand-name__tagline-clear">{TAGLINE_CLEAR}</span>{" "}
+        <span className="brand-name__tagline-vault">{TAGLINE_VAULT}</span>
+      </span>
+    </span>
+  );
+};
 
 export default BrandName;

@@ -66,7 +66,7 @@ const ResetPassword = () => {
       <div className="container py-5" style={{ maxWidth: 520 }}>
         <div className="glass-panel p-4">
           <div className="mb-3 text-center">
-            <BrandName logoSize="sm" />
+            <BrandName logoSize="sm" tagline />
           </div>
 
           {done && (
@@ -75,7 +75,7 @@ const ResetPassword = () => {
               <p className="text-body-brand">
                 You have been signed out everywhere. Log in with your new password.
               </p>
-              <Link className="btn btn-primary text-nav" to="/">
+              <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                 Continue to log in
               </Link>
             </div>

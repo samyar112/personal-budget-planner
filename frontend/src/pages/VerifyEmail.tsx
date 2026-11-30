@@ -77,7 +77,7 @@ const VerifyEmail = () => {
       <div className="container py-5" style={{ maxWidth: 520 }}>
         <div className="glass-panel p-4 text-center">
           <div className="mb-3">
-            <BrandName logoSize="sm" />
+            <BrandName logoSize="sm" tagline />
           </div>
 
           {status.kind === "verifying" && (
@@ -90,7 +90,7 @@ const VerifyEmail = () => {
             <>
               <h1 className="h4 text-headline">Email verified</h1>
               <p className="text-body-brand">Your account is ready.</p>
-              <Link className="btn btn-primary text-nav" to="/">
+              <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                 Continue to log in
               </Link>
             </>

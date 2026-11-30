@@ -39,7 +39,7 @@ const ForgotPassword = () => {
       <div className="container py-5" style={{ maxWidth: 520 }}>
         <div className="glass-panel p-4">
           <div className="mb-3 text-center">
-            <BrandName logoSize="sm" />
+            <BrandName logoSize="sm" tagline />
           </div>
           <h1 className="h4 text-headline text-center">Forgot your password?</h1>
 
@@ -50,7 +50,7 @@ const ForgotPassword = () => {
                 expires in 15 minutes.
               </div>
               <div className="text-center">
-                <Link className="btn btn-primary text-nav" to="/">
+                <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                   Back to log in
                 </Link>
               </div>
