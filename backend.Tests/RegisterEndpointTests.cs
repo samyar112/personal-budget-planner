@@ -16,6 +16,9 @@ namespace backend.Tests;
  * 2. Duplicate email looks exactly like a success and creates nothing.
  * 2b. A duplicate gets an 'account already exists' notice, not a verification link.
  * 2c. A duplicate still does the password hashing work, so timing does not give it away.
+ * 2d. A duplicate of a Google-only account is told to use Continue with Google, not to reset a password,
+ *     and the response matches a brand-new address.
+ * 2e. A duplicate of a password account keeps the log in / reset wording.
  * 3. Weak password returns bad request.
  * 4. Invalid name returns bad request.
  */
@@ -105,6 +108,51 @@ public sealed class RegisterEndpointTests : IClassFixture<AuthWebApplicationFact
         Assert.Equal(sentBefore + 1, sent.Count);
         Assert.Contains("already", sent.Last().Subject, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("token=", sent.Last().TextBody);
+    }
+
+    [Fact]
+    public async Task Register_WithGoogleOnlyEmail_PointsToGoogleSignIn_AndRespondsLikeANewAddress()
+    {
+        var email = $"google.{Guid.NewGuid():N}@example.com";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(new User { Email = email, Name = "Gia Oogle", GoogleSubject = Guid.NewGuid().ToString("N") });
+            await db.SaveChangesAsync();
+        }
+        var newEmail = $"fresh.{Guid.NewGuid():N}@example.com";
+
+        var existing = await _client.PostAsJsonAsync(
+            "/api/auth/register", new RegisterRequest("Jane", "Doe", email, "Password1!"));
+        var fresh = await _client.PostAsJsonAsync(
+            "/api/auth/register", new RegisterRequest("Jane", "Doe", newEmail, "Password1!"));
+
+        Assert.Equal(fresh.StatusCode, existing.StatusCode);
+        var existingBody = await existing.Content.ReadFromJsonAsync<RegisterResponse>(JsonOptions);
+        var freshBody = await fresh.Content.ReadFromJsonAsync<RegisterResponse>(JsonOptions);
+        Assert.Equal(freshBody! with { Id = existingBody!.Id, Email = email }, existingBody);
+        Assert.NotEqual(Guid.Empty, existingBody.Id);
+
+        var message = _factory.Emails.LastTo(email);
+        Assert.Contains("Continue with Google", message.TextBody);
+        Assert.Contains("Continue with Google", message.HtmlBody);
+        Assert.DoesNotContain("reset", message.TextBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("password", message.TextBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Register_WithDuplicatePasswordAccount_KeepsLogInAndResetWording()
+    {
+        var email = $"pw.{Guid.NewGuid():N}@example.com";
+        var payload = new RegisterRequest("Jane", "Doe", email, "Password1!");
+        await _client.PostAsJsonAsync("/api/auth/register", payload);
+
+        await _client.PostAsJsonAsync("/api/auth/register", payload);
+
+        var message = _factory.Emails.LastTo(email);
+        Assert.Contains("log in", message.TextBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("reset your password", message.TextBody);
+        Assert.DoesNotContain("Continue with Google", message.TextBody);
     }
 
     [Fact]

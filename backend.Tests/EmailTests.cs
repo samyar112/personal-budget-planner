@@ -21,6 +21,7 @@ namespace backend.Tests;
  * 8. Unknown provider is rejected.
  * 9. A plain-http frontend URL is rejected outside Development.
  * 10. A non-positive verification lifetime is rejected.
+ * 11. Every email names the product "VaultBudget AI" in its subject and body.
  *
  * Not covered: SmtpEmailSender talks to a real server. Checked by hand against Gmail.
  */
@@ -85,6 +86,30 @@ public sealed class EmailTests : IDisposable
 
         Assert.Contains(Link, reset.TextBody);
         Assert.NotEqual(verification.Subject, reset.Subject);
+    }
+
+    [Fact]
+    public void Every_template_names_the_product_in_subject_and_body()
+    {
+        var hour = TimeSpan.FromHours(1);
+        EmailMessage[] messages =
+        [
+            EmailTemplates.Verification("jane@example.com", Link, hour),
+            EmailTemplates.PasswordReset("jane@example.com", Link, hour),
+            EmailTemplates.LoginCode("jane@example.com", "123456", hour),
+            EmailTemplates.AccountExists("jane@example.com", "https://app.example.com", hasPassword: true),
+            EmailTemplates.AccountExists("jane@example.com", "https://app.example.com", hasPassword: false),
+            EmailTemplates.GoogleAccountNotice("jane@example.com"),
+            EmailTemplates.DeletionCode("jane@example.com", "123456", hour),
+            EmailTemplates.DeletionScheduled("jane@example.com", new DateTime(2026, 12, 30)),
+        ];
+
+        Assert.All(messages, message =>
+        {
+            Assert.Contains("VaultBudget AI", message.Subject);
+            Assert.Contains("VaultBudget AI", message.TextBody);
+            Assert.Contains("VaultBudget AI", message.HtmlBody);
+        });
     }
 
     [Fact]
