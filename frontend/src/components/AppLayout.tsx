@@ -280,7 +280,10 @@ const AppLayout = () => {
           {!deletionScheduledFor && trialDaysRemaining !== null && trialDaysRemaining > 0 && (
             <div className="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
               <span>
-                {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.
+                {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.{" "}
+                <Link to="/pricing" className="alert-link fw-normal">
+                  See what&rsquo;s included
+                </Link>
               </span>
               <button
                 type="button"

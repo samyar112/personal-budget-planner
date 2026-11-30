@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import AmbientBackground from "../components/AmbientBackground";
 import { BRAND_NAME } from "../components/BrandName";
 import AuthDialog from "../components/auth/AuthDialog";
 import type { AuthMode } from "../components/auth/AuthCard";
 import PublicFooter from "../components/landing/PublicFooter";
 import PublicNav from "../components/landing/PublicNav";
+import { hasCachedSignIn } from "../components/landing/cachedSignIn";
+import { PLAN_INCLUDED } from "../components/planIncluded";
 import "./Landing.css";
 import "./Pricing.css";
 
@@ -15,17 +18,6 @@ import "./Pricing.css";
 
 const PRICE = "$2.99";
 const TRIAL_DAYS = 7;
-
-const INCLUDED = [
-  "Bank sync through Plaid, read-only",
-  "PDF statement upload",
-  "One ledger for every account",
-  "Spending by category and month",
-  "Bills and repeating charges, found automatically",
-  "Financial health score across eight indicators",
-  "Privacy-checked AI budget tips",
-  "Two-step sign-in and automatic sign-out",
-];
 
 const TIMELINE = [
   { when: "Today", what: "Sign up and get everything. No card needed." },
@@ -81,6 +73,8 @@ const FAQ = [
 const Pricing = () => {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
+  // Signed-in readers come from Settings; they subscribe there, so the trial buttons would only open sign-up.
+  const [signedIn] = useState(hasCachedSignIn);
 
   const openAuth = (mode: AuthMode) => {
     setAuthMode(mode);
@@ -110,12 +104,18 @@ const Pricing = () => {
               <span className="pricing-card__per">/ month</span>
             </div>
             <p className="pricing-card__after">after your {TRIAL_DAYS}-day free trial</p>
-            <button type="button" className="btn btn-primary text-nav w-100" onClick={() => openAuth("signup")}>
-              Start free trial
-            </button>
+            {signedIn ? (
+              <Link className="btn btn-primary text-nav w-100" to="/settings">
+                Subscribe in Settings
+              </Link>
+            ) : (
+              <button type="button" className="btn btn-primary text-nav w-100" onClick={() => openAuth("signup")}>
+                Start free trial
+              </button>
+            )}
             <p className="pricing-card__small">No card needed · Cancel anytime</p>
             <ul className="pricing-card__list list-unstyled mb-0">
-              {INCLUDED.map((item) => (
+              {PLAN_INCLUDED.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -160,15 +160,17 @@ const Pricing = () => {
           </div>
         </section>
 
-        <section className="container pricing-cta text-center">
-          <h2 className="pricing-cta__title">Start your free trial</h2>
-          <p className="text-body-secondary mb-4">
-            {TRIAL_DAYS} days free, then {PRICE}/month. Cancel anytime.
-          </p>
-          <button type="button" className="btn btn-primary text-nav px-4" onClick={() => openAuth("signup")}>
-            Start free trial
-          </button>
-        </section>
+        {!signedIn && (
+          <section className="container pricing-cta text-center">
+            <h2 className="pricing-cta__title">Start your free trial</h2>
+            <p className="text-body-secondary mb-4">
+              {TRIAL_DAYS} days free, then {PRICE}/month. Cancel anytime.
+            </p>
+            <button type="button" className="btn btn-primary text-nav px-4" onClick={() => openAuth("signup")}>
+              Start free trial
+            </button>
+          </section>
+        )}
       </main>
 
       <PublicFooter onOpenAuth={openAuth} />

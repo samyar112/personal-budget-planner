@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, fetchCurrentUser, type MeResult } from "../api/auth";
 import { openBillingPortal, startCheckout } from "../api/billing";
 import DeleteAccount from "../components/DeleteAccount";
+import { PLAN_INCLUDED } from "../components/planIncluded";
 import useStripeRedirect from "../components/useStripeRedirect";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; me: MeResult };
@@ -102,6 +104,20 @@ const Settings = () => {
                   ? "Cancel, change your card or see invoices on Stripe. Cancelling keeps access until the period ends."
                   : "Billed monthly through Stripe. Cancel any time. Test mode: no real card is charged."}
               </p>
+              <h5 className="h6 mt-4 mb-2">What&rsquo;s included</h5>
+              <ul className="list-unstyled row row-cols-1 row-cols-md-2 g-2 small mb-2">
+                {PLAN_INCLUDED.map((item) => (
+                  <li key={item} className="col d-flex gap-2">
+                    <span aria-hidden="true" className="fw-bold" style={{ color: "var(--accent)" }}>
+                      ✓
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <Link to="/pricing" className="small">
+                Pricing details and questions
+              </Link>
               {action.error && (
                 <p className="text-danger small mt-2 mb-0" role="alert">
                   {action.error}
