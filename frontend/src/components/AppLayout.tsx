@@ -127,7 +127,7 @@ const AppLayout = () => {
       >
         <div className="app-sidebar__header">
           <Link to="/home" className="app-sidebar__brand" onClick={() => setDrawerOpen(false)}>
-            {collapsed ? <BrandLogo size="sm" /> : <BrandName logoSize="sm" />}
+            {collapsed ? <BrandLogo size="sm" /> : <BrandName logoSize="sm" tagline />}
           </Link>
           <button
             type="button"

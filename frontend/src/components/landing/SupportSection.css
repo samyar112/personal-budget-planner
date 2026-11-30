@@ -1,0 +1,120 @@
+/* =========================
+   LANDING SUPPORT
+========================= */
+
+.support {
+  padding: 8px 0 72px;
+  scroll-margin-top: 96px;
+}
+
+.support__panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  padding: 36px 40px;
+  box-shadow: var(--shadow-md), var(--glass-inset);
+}
+
+.support__intro .landing-eyebrow {
+  display: block;
+}
+
+.support__title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin-bottom: 10px;
+}
+
+.support__text {
+  font-size: 16px;
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.support__address {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.support__address a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.support__topics li + li {
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.support__topic {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "title arrow"
+    "body  arrow";
+  align-items: center;
+  column-gap: 16px;
+  padding: 14px 4px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.support__topic-title {
+  grid-area: title;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.support__topic-body {
+  grid-area: body;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.support__topic-arrow {
+  grid-area: arrow;
+  font-size: 18px;
+  color: var(--muted-foreground);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.support__topic:hover .support__topic-title,
+.support__topic:focus-visible .support__topic-title {
+  color: var(--primary);
+}
+
+.support__topic:hover .support__topic-arrow,
+.support__topic:focus-visible .support__topic-arrow {
+  color: var(--primary);
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support__topic-arrow {
+    transition: none;
+  }
+}
+
+@media (max-width: 991px) {
+  .support__panel {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 576px) {
+  .support {
+    padding-bottom: 48px;
+  }
+
+  .support__panel {
+    padding: 24px 20px;
+  }
+
+  .support__title {
+    font-size: 23px;
+  }
+}

@@ -5,7 +5,8 @@
 .landing-page {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  /* clip, not hidden: hidden would make this the scroll container and stop the nav sticking. */
+  overflow: clip;
   background: var(--background);
   color: var(--foreground);
 }
@@ -23,12 +24,38 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Stays on screen when the Features / Support links jump down the page.
+   Needs the parent selector to beat the position: relative rule above. */
+.landing-page > .landing-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
 /* =========================
    HERO
 ========================= */
 
 .landing-hero {
-  padding: 60px 0 90px;
+  padding: 60px 0 32px;
+}
+
+/* Plain text eyebrow: colour and tracking, no pill. Landing-only on purpose (badge-eyebrow is global). */
+.landing-eyebrow {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+/* Pinned to the top so the copy never moves when the right column swaps between
+   the animation and the auth card (they differ in height). */
+@media (min-width: 992px) {
+  .landing-hero__copy {
+    padding-top: 72px;
+  }
 }
 
 .landing-subhead {
@@ -36,6 +63,10 @@
 }
 
 .landing-hero__secondary {
+  /* Bootstrap's pressed state for outline-secondary is white on grey; keep ours. */
+  --bs-btn-active-color: var(--foreground);
+  --bs-btn-active-bg: var(--card-strong);
+  --bs-btn-active-border-color: var(--primary);
   color: var(--foreground);
   border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
   background: var(--card);
@@ -76,6 +107,123 @@
 .auth-card {
   border-radius: 24px;
   padding: 36px;
+}
+
+/* =========================
+   AUTH DIALOG (native <dialog>, opened with showModal)
+========================= */
+
+.auth-dialog {
+  /* A global reset zeroes the UA's margin: auto; restore it so the modal centres. */
+  margin: auto;
+  width: calc(100% - 32px);
+  max-width: 460px;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  overflow: visible;
+}
+
+.auth-dialog::backdrop {
+  background: color-mix(in srgb, var(--foreground) 35%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.auth-dialog[open] {
+  animation: auth-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-dialog .auth-card {
+  position: relative;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  background: var(--background);
+  box-shadow: var(--shadow-lg);
+}
+
+.auth-dialog__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.auth-dialog__close:hover,
+.auth-dialog__close:focus-visible {
+  color: var(--foreground);
+  background: var(--foreground-subtle);
+}
+
+/* Compact spacing inside the dialog only, so sign-up fits a 720px-tall laptop
+   screen without scrolling. Forgot/reset password pages keep their own spacing. */
+.auth-dialog .auth-card {
+  padding: 18px 28px 20px;
+}
+
+.auth-dialog .brand-name--stacked {
+  gap: 4px;
+}
+
+.auth-dialog .form-label {
+  margin-bottom: 4px;
+}
+
+.auth-dialog .form-control {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.auth-dialog .mb-3 {
+  margin-bottom: 12px !important;
+}
+
+.auth-dialog .auth-pills .nav-link {
+  padding: 7px;
+}
+
+.auth-dialog .auth-divider {
+  margin: 12px 0;
+}
+
+.auth-dialog .password-checklist {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+  margin-top: 8px;
+}
+
+.auth-dialog .auth-privacy {
+  padding: 7px;
+}
+
+/* No page scroll behind an open dialog. */
+html:has(.auth-dialog[open]) {
+  overflow: hidden;
+}
+
+@keyframes auth-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-dialog[open] {
+    animation: none;
+  }
 }
 
 .auth-divider {
@@ -205,22 +353,6 @@
    FEATURES
 ========================= */
 
-.landing-features {
-  background: var(--background);
-}
-
-.landing-features__title {
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--foreground);
-}
-
-.feature-card__icon {
-  font-size: 28px;
-  line-height: 1;
-}
-
 /* =========================
    FOOTER
 ========================= */
@@ -234,25 +366,55 @@
   color: color-mix(in srgb, var(--primary-foreground) 60%, transparent);
 }
 
-.landing-footer__text {
-  color: color-mix(in srgb, var(--primary-foreground) 50%, transparent);
-  line-height: 1.6;
+.landing-footer__links li {
+  margin-bottom: 8px;
 }
 
-.landing-footer__links li {
+/* Anchors, router links and auth buttons all look the same. */
+.landing-footer__links a,
+.landing-footer__links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 14px;
+  text-decoration: none;
   color: color-mix(in srgb, var(--primary-foreground) 60%, transparent);
-  margin-bottom: 8px;
   cursor: pointer;
   transition: color 0.2s;
 }
 
-.landing-footer__links li:hover {
+.landing-footer__links a:hover,
+.landing-footer__links a:focus-visible,
+.landing-footer__links button:hover,
+.landing-footer__links button:focus-visible {
+  color: var(--primary-foreground);
+}
+
+/* Navy-on-navy is unreadable; the wordmark and tagline go light in the footer only. */
+.landing-footer .brand-name__title {
+  color: var(--primary-foreground);
+}
+
+.landing-footer .brand-name__tagline {
+  font-size: 13px;
+}
+
+/* Green is unreadable on the dark footer; white matches the footer wordmark. */
+.landing-footer .brand-name__tagline-vault {
   color: var(--primary-foreground);
 }
 
 .landing-footer__hr {
   border-color: color-mix(in srgb, var(--primary-foreground) 12%, transparent);
+}
+
+.landing-footer__disclaimer {
+  max-width: 820px;
+  margin: 0 auto 16px;
+  text-align: center;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--primary-foreground) 45%, transparent);
 }
 
 .landing-footer__copy {
@@ -269,7 +431,7 @@
   }
 
   .landing-hero {
-    padding: 40px 0 60px;
+    padding: 40px 0 24px;
   }
 }
 
@@ -278,7 +440,19 @@
     padding: 24px;
   }
 
-  .landing-features__title {
-    font-size: 28px;
+  /* Phones: full-height sheet. */
+  .auth-dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+  }
+
+  .auth-dialog .auth-card {
+    min-height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    padding-top: 56px;
   }
 }

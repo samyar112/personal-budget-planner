@@ -14,6 +14,7 @@ import Statements from "./pages/Statements";
 import Bills from "./pages/Bills";
 import Insights from "./pages/Insights";
 import Privacy from "./pages/Privacy";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
 import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -136,6 +137,7 @@ const App = () => {
               }
             />
           </Route>
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
