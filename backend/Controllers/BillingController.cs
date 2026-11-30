@@ -19,6 +19,7 @@ namespace backend.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/billing")]
+[AllowWithoutSubscription] // Subscribing is how an expired user gets back in.
 public sealed class BillingController(
     AppDbContext db,
     IBillingGateway gateway,

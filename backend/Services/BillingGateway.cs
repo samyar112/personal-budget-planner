@@ -38,8 +38,8 @@ public sealed class StripeBillingGateway(IOptions<StripeOptions> options) : IBil
                 Customer = customerId,
                 ClientReferenceId = userId.ToString(),
                 LineItems = [new Stripe.Checkout.SessionLineItemOptions { Price = _options.PriceId, Quantity = 1 }],
-                SuccessUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/insights?checkout=success",
-                CancelUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/insights?checkout=cancelled",
+                SuccessUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=success",
+                CancelUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=cancelled",
             },
             cancellationToken: cancellationToken);
         return session.Url;
@@ -51,7 +51,7 @@ public sealed class StripeBillingGateway(IOptions<StripeOptions> options) : IBil
             new Stripe.BillingPortal.SessionCreateOptions
             {
                 Customer = customerId,
-                ReturnUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/insights",
+                ReturnUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/accounts",
             },
             cancellationToken: cancellationToken);
         return session.Url;

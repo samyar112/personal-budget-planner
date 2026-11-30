@@ -18,7 +18,14 @@ type SyncState = { busy: boolean; message?: string; error?: boolean };
  * One panel per linked bank: its accounts, Sync now, and its credit cards inside. Everything reads one
  * list from the API, so a link or a sync refreshes them together.
  */
-const AccountsSection = ({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => void }) => {
+type AccountsSectionProps = {
+  reloadKey: number;
+  onChanged: () => void;
+  /** Trial over and no subscription: linking and syncing are paywalled, disconnecting never is. */
+  locked?: boolean;
+};
+
+const AccountsSection = ({ reloadKey, onChanged, locked = false }: AccountsSectionProps) => {
   const [items, setItems] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "ready"; items: PlaidItem[] }
   >({ status: "loading" });
@@ -117,9 +124,11 @@ const AccountsSection = ({ reloadKey, onChanged }: { reloadKey: number; onChange
                   Access is read-only, so {BRAND_NAME} can never move money, and identifying details are
                   stripped before anything reaches the AI.
                 </p>
-                <div className="d-flex flex-wrap justify-content-center gap-2">
-                  <ConnectBankButton label="Connect a bank" onLinked={onChanged} />
-                </div>
+                {!locked && (
+                  <div className="d-flex flex-wrap justify-content-center gap-2">
+                    <ConnectBankButton label="Connect a bank" onLinked={onChanged} />
+                  </div>
+                )}
               </div>
             )}
 
@@ -148,14 +157,16 @@ const AccountsSection = ({ reloadKey, onChanged }: { reloadKey: number; onChange
                         {accounts.length} {accounts.length === 1 ? "account" : "accounts"} · {syncedAgo(item.lastSyncedAt)}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-secondary text-nav flex-shrink-0"
-                      onClick={() => handleSync(item.id)}
-                      disabled={state?.busy}
-                    >
-                      {state?.busy ? "Syncing…" : "Sync now"}
-                    </button>
+                    {!locked && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary text-nav flex-shrink-0"
+                        onClick={() => handleSync(item.id)}
+                        disabled={state?.busy}
+                      >
+                        {state?.busy ? "Syncing…" : "Sync now"}
+                      </button>
+                    )}
                   </div>
 
                   {state?.message && (
@@ -271,7 +282,7 @@ const AccountsSection = ({ reloadKey, onChanged }: { reloadKey: number; onChange
               );
             })}
 
-            {linked.length > 0 && (
+            {linked.length > 0 && !locked && (
               <div className="d-flex flex-wrap justify-content-center gap-2 mt-3">
                 <ConnectBankButton
                   label="+ Connect another bank"

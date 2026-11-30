@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, fetchCurrentUser, logoutUser, resendVerification } from "../api/auth";
+import { startCheckout } from "../api/billing";
 import AmbientBackground from "./AmbientBackground";
 import BrandLogo from "./BrandLogo";
 import BrandName, { clearAuthSession } from "./BrandName";
 import NavIcon, { type NavIconName } from "./NavIcon";
+import useStripeRedirect from "./useStripeRedirect";
+import TrialReminder from "./TrialReminder";
 import useIdleSignOut from "./useIdleSignOut";
 import "../pages/Home.css";
 import "./AppLayout.css";
@@ -34,6 +37,12 @@ const NAV_GROUPS: NavGroup[] = [
   { title: "Admin", adminOnly: true, items: [{ to: "/admin/users", label: "Users", icon: "users" }] },
 ];
 
+/** The one page an expired trial can still use: subscribe, see and disconnect banks. */
+const UNLOCKED_PATH = "/accounts";
+
+/** Passed to pages through the Outlet. */
+export type AppAccess = { locked: boolean; refreshAccess: () => void };
+
 const COLLAPSED_KEY = "vaultbudget-sidebar-collapsed";
 
 // A UI preference only; storage can be blocked (private mode), so failures fall back to expanded.
@@ -58,18 +67,38 @@ const AppLayout = () => {
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState("");
   const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
+  const [userId, setUserId] = useState("");
+  /**
+   * Whether the trial has ended without a subscription. The API enforces this (402); the layout mirrors it so
+   * pages don't load just to fail. Unknown until /me answers, so pages wait rather than flash errors.
+   */
+  const [access, setAccess] = useState<"loading" | "open" | "locked">("loading");
+  const checkout = useStripeRedirect(startCheckout);
 
   useIdleSignOut();
 
-  useEffect(() => {
+  const refreshAccess = useCallback(() => {
     fetchCurrentUser()
       .then((me) => {
+        setUserId(me.id);
         setIsAdmin(me.role === "Admin");
         setUnverifiedEmail(me.emailVerified ? null : me.email);
         setTrialDaysRemaining(me.subscribed ? null : me.trialDaysRemaining);
+        // Admins have no trial (null days), so they are never locked.
+        setAccess(!me.subscribed && me.trialDaysRemaining === 0 ? "locked" : "open");
       })
-      .catch(() => setUnverifiedEmail(null));
+      .catch(() => {
+        setUnverifiedEmail(null);
+        // The server still enforces the paywall; don't trap the user behind a failed /me.
+        setAccess("open");
+      });
   }, []);
+
+  useEffect(() => {
+    refreshAccess();
+  }, [refreshAccess]);
+
+  const locked = access === "locked";
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -154,19 +183,31 @@ const AppLayout = () => {
             <div className="app-sidebar__group" key={group.title}>
               <div className="app-sidebar__group-title">{group.title}</div>
               <ul className="list-unstyled mb-0">
-                {group.items.map((item) => (
-                  <li key={item.to}>
-                    <NavLink
-                      to={item.to}
-                      className={({ isActive }) => `app-sidebar__link ${isActive ? "active" : ""}`}
-                      onClick={() => setDrawerOpen(false)}
-                      title={collapsed ? item.label : undefined}
-                    >
-                      <NavIcon name={item.icon} />
-                      <span className="app-sidebar__label">{item.label}</span>
-                    </NavLink>
-                  </li>
-                ))}
+                {group.items.map((item) => {
+                  const itemLocked = locked && item.to !== UNLOCKED_PATH;
+                  return (
+                    <li key={item.to}>
+                      {/* Locked tabs stay visible, so people can see what subscribing unlocks; they lead to Accounts. */}
+                      <NavLink
+                        to={itemLocked ? UNLOCKED_PATH : item.to}
+                        className={({ isActive }) =>
+                          `app-sidebar__link ${isActive && !itemLocked ? "active" : ""} ${itemLocked ? "is-locked" : ""}`
+                        }
+                        onClick={() => setDrawerOpen(false)}
+                        title={itemLocked ? `${item.label} (subscribe to unlock)` : collapsed ? item.label : undefined}
+                        aria-label={itemLocked ? `${item.label}, locked until you subscribe` : undefined}
+                      >
+                        <NavIcon name={item.icon} />
+                        <span className="app-sidebar__label">{item.label}</span>
+                        {itemLocked && (
+                          <span className="app-sidebar__lock" aria-hidden="true">
+                            🔒
+                          </span>
+                        )}
+                      </NavLink>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
@@ -215,23 +256,37 @@ const AppLayout = () => {
             </div>
           )}
 
-          {trialDaysRemaining !== null && (
-            <div
-              className={`alert ${trialDaysRemaining > 0 ? "alert-info" : "alert-warning"} d-flex flex-wrap align-items-center gap-2`}
-              role="status"
-            >
+          {/* Once locked, the Accounts page explains it; no banner on top of that. */}
+          {trialDaysRemaining !== null && trialDaysRemaining > 0 && (
+            <div className="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
               <span>
-                {trialDaysRemaining > 0
-                  ? `${trialDaysRemaining} ${trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.`
-                  : "Your free trial has ended. AI recommendations are locked; everything else stays available."}
+                {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left in your free trial.
               </span>
-              <Link to="/insights" className="btn btn-sm btn-outline-dark ms-auto">
-                {trialDaysRemaining > 0 ? "Upgrade for $2.99/month" : "Upgrade"}
-              </Link>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-dark ms-auto"
+                onClick={() => void checkout.go()}
+                disabled={checkout.busy}
+              >
+                Subscribe for $2.99/month
+              </button>
+              {checkout.error && (
+                <span className="w-100 small text-danger" role="alert">
+                  {checkout.error}
+                </span>
+              )}
             </div>
           )}
 
-          <Outlet />
+          {userId && trialDaysRemaining !== null && trialDaysRemaining > 0 && (
+            <TrialReminder userId={userId} daysRemaining={trialDaysRemaining} />
+          )}
+
+          {access === "loading" ? null : locked && pathname !== UNLOCKED_PATH ? (
+            <Navigate to={UNLOCKED_PATH} replace />
+          ) : (
+            <Outlet context={{ locked, refreshAccess } satisfies AppAccess} />
+          )}
         </main>
       </div>
     </div>
