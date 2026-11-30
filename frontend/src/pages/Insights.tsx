@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, fetchCurrentUser } from "../api/auth";
-import { openBillingPortal } from "../api/billing";
-import useStripeRedirect from "../components/useStripeRedirect";
+import { ApiError } from "../api/auth";
 import { generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
 import { formatMoney } from "../api/transactions";
 
@@ -54,15 +52,6 @@ function sourceLabel(result: AiTipsResponse): string {
  */
 const Insights = () => {
   const [state, setState] = useState<State>({ status: "idle" });
-  const [subscribed, setSubscribed] = useState(false);
-  const portal = useStripeRedirect(openBillingPortal);
-
-  useEffect(() => {
-    fetchCurrentUser()
-      .then((me) => setSubscribed(me.subscribed))
-      .catch(() => setSubscribed(false));
-  }, []);
-
   const generate = async () => {
     setState({ status: "loading" });
     try {
@@ -117,25 +106,6 @@ const Insights = () => {
               {state.status === "ready" ? "Refresh recommendations" : "Get AI recommendations"}
             </button>
           </div>
-
-          {subscribed && (
-            <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-              <span className="badge text-bg-success">Subscribed</span>
-              <button
-                type="button"
-                className="btn btn-link btn-sm p-0"
-                onClick={() => void portal.go()}
-                disabled={portal.busy}
-              >
-                Manage subscription
-              </button>
-              {portal.error && (
-                <span className="text-danger small" role="alert">
-                  {portal.error}
-                </span>
-              )}
-            </div>
-          )}
 
           {state.status === "idle" && (
             <p className="card-section-sub mb-0">No recommendations yet. Press the button to get yours.</p>

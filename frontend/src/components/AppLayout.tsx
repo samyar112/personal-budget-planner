@@ -37,8 +37,14 @@ const NAV_GROUPS: NavGroup[] = [
   { title: "Admin", adminOnly: true, items: [{ to: "/admin/users", label: "Users", icon: "users" }] },
 ];
 
-/** The one page an expired trial can still use: subscribe, see and disconnect banks. */
+/** Where an expired trial is sent: subscribe, see and disconnect banks. */
 const UNLOCKED_PATH = "/accounts";
+
+/** Pinned above Log out rather than in a group. Never locked, so billing stays reachable after the trial. */
+const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Settings", icon: "settings" };
+
+/** Pages an expired trial can still open. */
+const UNLOCKED_PATHS = new Set([UNLOCKED_PATH, SETTINGS_ITEM.to]);
 
 /** Passed to pages through the Outlet. */
 export type AppAccess = { locked: boolean; refreshAccess: () => void };
@@ -143,7 +149,8 @@ const AppLayout = () => {
 
   const groups = NAV_GROUPS.filter((group) => !group.adminOnly || isAdmin);
   const pageTitle =
-    NAV_GROUPS.flatMap((group) => group.items).find((item) => pathname.startsWith(item.to))?.label ?? "";
+    [...NAV_GROUPS.flatMap((group) => group.items), SETTINGS_ITEM].find((item) => pathname.startsWith(item.to))
+      ?.label ?? "";
 
   return (
     <div className={`app-shell ${collapsed ? "app-shell--collapsed" : ""}`}>
@@ -184,7 +191,7 @@ const AppLayout = () => {
               <div className="app-sidebar__group-title">{group.title}</div>
               <ul className="list-unstyled mb-0">
                 {group.items.map((item) => {
-                  const itemLocked = locked && item.to !== UNLOCKED_PATH;
+                  const itemLocked = locked && !UNLOCKED_PATHS.has(item.to);
                   return (
                     <li key={item.to}>
                       {/* Locked tabs stay visible, so people can see what subscribing unlocks; they lead to Accounts. */}
@@ -214,6 +221,15 @@ const AppLayout = () => {
         </nav>
 
         <div className="app-sidebar__footer">
+          <NavLink
+            to={SETTINGS_ITEM.to}
+            className={({ isActive }) => `app-sidebar__link ${isActive ? "active" : ""}`}
+            onClick={() => setDrawerOpen(false)}
+            title={collapsed ? SETTINGS_ITEM.label : undefined}
+          >
+            <NavIcon name={SETTINGS_ITEM.icon} />
+            <span className="app-sidebar__label">{SETTINGS_ITEM.label}</span>
+          </NavLink>
           <button
             type="button"
             className="app-sidebar__link w-100"
@@ -282,7 +298,7 @@ const AppLayout = () => {
             <TrialReminder userId={userId} daysRemaining={trialDaysRemaining} />
           )}
 
-          {access === "loading" ? null : locked && pathname !== UNLOCKED_PATH ? (
+          {access === "loading" ? null : locked && !UNLOCKED_PATHS.has(pathname) ? (
             <Navigate to={UNLOCKED_PATH} replace />
           ) : (
             <Outlet context={{ locked, refreshAccess } satisfies AppAccess} />

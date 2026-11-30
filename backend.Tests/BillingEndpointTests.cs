@@ -23,6 +23,8 @@ namespace backend.Tests;
  * 8. An older event arriving after a newer one is ignored.
  * 9. An event for another customer never changes this user.
  * 10. A live secret key fails at boot.
+ * 11. A webhook with no Stripe-Signature header returns 400, not 500.
+ * 12. A Stripe failure during checkout or portal returns 502 with a message, not 500.
  */
 public sealed class BillingEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -34,6 +36,7 @@ public sealed class BillingEndpointTests : IClassFixture<AuthWebApplicationFacto
     {
         _factory = factory;
         _factory.Advisor.Reset();
+        _factory.Billing.Fail = false;
     }
 
     [Fact]
@@ -71,6 +74,43 @@ public sealed class BillingEndpointTests : IClassFixture<AuthWebApplicationFacto
         var client = await SignedInAsync(email);
 
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/billing/checkout", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Checkout_WhenStripeFails_ReturnsBadGatewayWithMessage()
+    {
+        var (_, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        _factory.Billing.Fail = true;
+
+        var response = await client.PostAsync("/api/billing/checkout", null);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace((await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())?.Detail));
+    }
+
+    [Fact]
+    public async Task Portal_WhenStripeFails_ReturnsBadGatewayWithMessage()
+    {
+        var (_, email) = await SeedUserAsync(customerId: NewCustomerId());
+        var client = await SignedInAsync(email);
+        _factory.Billing.Fail = true;
+
+        var response = await client.PostAsync("/api/billing/portal", null);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace((await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())?.Detail));
+    }
+
+    [Fact]
+    public async Task Webhook_WithoutSignatureHeader_ReturnsBadRequest()
+    {
+        var json = SubscriptionEvent("customer.subscription.created", NewCustomerId(), "active", DateTimeOffset.UtcNow);
+
+        var response = await _factory.CreateClient().PostAsync(
+            "/api/billing/webhook", new StringContent(json, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
