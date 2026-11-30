@@ -40,7 +40,12 @@ builder.Services.AddOptions<ForwardedHeadersOptions>()
 builder.Services.AddDbContext<backend.Data.AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-builder.Services.AddControllers();
+// Deny-by-default paywall; exemptions are marked with [AllowWithoutSubscription].
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<SubscriptionGateFilter>();
+    options.Conventions.Add(new SubscriptionGateConvention());
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DbExceptionHandler>();
 builder.Services.AddOpenApi();

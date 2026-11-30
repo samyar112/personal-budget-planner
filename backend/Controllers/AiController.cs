@@ -14,7 +14,7 @@ namespace backend.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize(Policy = AuthSecurityExtensions.VerifiedEmailPolicy)]
-public sealed class AiController(AppDbContext db, AiPayloadBuilder payloadBuilder, AiTipsService tipsService) : ControllerBase
+public sealed class AiController(AiPayloadBuilder payloadBuilder, AiTipsService tipsService) : ControllerBase
 {
     /// <summary>
     /// The payload exactly as it would be sent, and the privacy report about it. Nothing is sent to any AI
@@ -69,20 +69,6 @@ public sealed class AiController(AppDbContext db, AiPayloadBuilder payloadBuilde
         {
             ModelState.AddModelError(nameof(request.Consent), "Consent is required to send the payload.");
             return ValidationProblem(ModelState);
-        }
-
-        // The AI call is the one feature with a per-request cost, so the trial is enforced here, not only in the UI.
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(candidate => candidate.Id == userId, cancellationToken);
-        if (user is null)
-        {
-            return Unauthorized();
-        }
-
-        if (!Trial.HasAiAccess(user, DateTime.UtcNow))
-        {
-            return Problem(
-                "Your free trial has ended. Upgrade to keep generating AI tips.",
-                statusCode: StatusCodes.Status402PaymentRequired);
         }
 
         Response.Headers.CacheControl = "no-store";

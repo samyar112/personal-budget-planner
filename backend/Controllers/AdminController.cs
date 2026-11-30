@@ -18,6 +18,7 @@ namespace backend.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = AdminExtensions.AdminPolicy)]
+[AllowWithoutSubscription] // Admin-only, and admins have no trial: the gate could never apply.
 public sealed class AdminController(
     AppDbContext db,
     AdminUserService adminUsers,

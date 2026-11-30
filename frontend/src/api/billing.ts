@@ -11,7 +11,9 @@ async function redirectUrl(path: string, failure: string): Promise<string> {
       ? "You are already subscribed."
       : response.status === 503
         ? "Payments are not set up yet."
-        : failure,
+        : response.status === 404
+          ? "No billing history yet. Subscribe to get started."
+          : failure,
     response.status,
   );
 }

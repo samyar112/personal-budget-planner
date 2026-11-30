@@ -17,6 +17,7 @@ namespace backend.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[AllowWithoutSubscription] // An expired user must still sign in, see /me and sign out.
 public sealed class AuthController(
     AppDbContext db,
     IPasswordHasher<User> passwordHasher,

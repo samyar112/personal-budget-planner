@@ -152,6 +152,7 @@ public sealed class PlaidController(
 
     /// <summary>The caller's linked banks and their accounts, oldest link first.</summary>
     [HttpGet("items")]
+    [AllowWithoutSubscription] // An expired user can still see which banks are connected.
     [ProducesResponseType<IReadOnlyList<PlaidItemResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -224,6 +225,7 @@ public sealed class PlaidController(
     /// transactions. 502 when Plaid fails, in which case nothing was deleted and a retry is safe.
     /// </summary>
     [HttpDelete("items/{id:guid}")]
+    [AllowWithoutSubscription] // Revoking bank access is never behind the paywall.
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

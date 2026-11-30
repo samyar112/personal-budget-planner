@@ -11,12 +11,12 @@ namespace backend.Tests;
 
 /*
  * Test cases:
- * 1. A new user has 14 days left; the trial ends 14 days after sign-up.
- * 2. Part of a day left rounds up, so 13.2 days reads as 14.
- * 3. Exactly 14 days after sign-up the trial has expired with 0 days left, never negative.
+ * 1. A new user has 7 days left; the trial ends 7 days after sign-up.
+ * 2. Part of a day left rounds up, so 6.2 days reads as 7.
+ * 3. Exactly 7 days after sign-up the trial has expired with 0 days left, never negative.
  * 4. Admins have no trial: both values are null and they are never expired.
  * 5. /me returns the trial fields for a user, and nulls for an admin.
- * 6. AI tips for an expired user return 402 and the model is not called.
+ * 6. AI tips for an expired user return 402 (from the global gate) and the model is not called.
  * 7. An expired admin still gets tips.
  */
 public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
@@ -33,12 +33,12 @@ public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
     }
 
     [Fact]
-    public void NewUser_HasFourteenDaysLeft()
+    public void NewUser_HasSevenDaysLeft()
     {
         var user = new User { Email = "a@example.com", Name = "A", DateEntered = Now };
 
-        Assert.Equal(Now.AddDays(14), Trial.EndsAt(user));
-        Assert.Equal(14, Trial.DaysRemaining(user, Now));
+        Assert.Equal(Now.AddDays(7), Trial.EndsAt(user));
+        Assert.Equal(7, Trial.DaysRemaining(user, Now));
         Assert.False(Trial.IsExpired(user, Now));
     }
 
@@ -47,13 +47,13 @@ public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
     {
         var user = new User { Email = "a@example.com", Name = "A", DateEntered = Now.AddDays(-0.8) };
 
-        Assert.Equal(14, Trial.DaysRemaining(user, Now));
+        Assert.Equal(7, Trial.DaysRemaining(user, Now));
     }
 
     [Fact]
-    public void FourteenDaysLater_IsExpired_WithZeroDaysLeft()
+    public void SevenDaysLater_IsExpired_WithZeroDaysLeft()
     {
-        var user = new User { Email = "a@example.com", Name = "A", DateEntered = Now.AddDays(-14) };
+        var user = new User { Email = "a@example.com", Name = "A", DateEntered = Now.AddDays(-7) };
 
         Assert.True(Trial.IsExpired(user, Now));
         Assert.Equal(0, Trial.DaysRemaining(user, Now));
@@ -79,7 +79,7 @@ public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
         var user = (await (await SignedInAsync(userEmail)).GetFromJsonAsync<MeResponse>("/api/auth/me"))!;
         var admin = (await (await SignedInAsync(adminEmail)).GetFromJsonAsync<MeResponse>("/api/auth/me"))!;
 
-        Assert.Equal(11, user.TrialDaysRemaining);
+        Assert.Equal(4, user.TrialDaysRemaining);
         Assert.NotNull(user.TrialEndsAt);
         Assert.Null(admin.TrialDaysRemaining);
         Assert.Null(admin.TrialEndsAt);
@@ -88,7 +88,7 @@ public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
     [Fact]
     public async Task Tips_ForExpiredUser_ReturnsPaymentRequired_AndSendsNothing()
     {
-        var email = await SeedUserAsync(DateTime.UtcNow.AddDays(-15), UserRole.User);
+        var email = await SeedUserAsync(DateTime.UtcNow.AddDays(-8), UserRole.User);
         var client = await SignedInAsync(email);
         var before = _factory.Advisor.Requests.Count;
 
@@ -101,7 +101,7 @@ public sealed class TrialTests : IClassFixture<AuthWebApplicationFactory>
     [Fact]
     public async Task Tips_ForExpiredAdmin_IsNotBlocked()
     {
-        var email = await SeedUserAsync(DateTime.UtcNow.AddDays(-15), UserRole.Admin);
+        var email = await SeedUserAsync(DateTime.UtcNow.AddDays(-8), UserRole.Admin);
         var client = await SignedInAsync(email);
 
         var response = await client.PostAsJsonAsync("/api/ai/tips", new GenerateTipsRequest(true));
