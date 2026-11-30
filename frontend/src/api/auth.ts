@@ -188,6 +188,12 @@ function throwApiError(response: Response, body: unknown): never {
   throw new ApiError("Something went wrong. Please try again.", response.status);
 }
 
+/**
+ * Fired on window when a 401 survives a refresh attempt: the session is gone, for example signed out in another
+ * tab, timed out or deactivated. AuthProvider listens and asks the server again.
+ */
+export const SESSION_LOST_EVENT = "vaultbudget:session-lost";
+
 /** In-tab single-flight: concurrent 401s share one refresh call. */
 let refreshInFlight: Promise<boolean> | null = null;
 
@@ -239,6 +245,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 
   const refreshed = await refreshSession();
   if (!refreshed) {
+    window.dispatchEvent(new Event(SESSION_LOST_EVENT));
     return response;
   }
 

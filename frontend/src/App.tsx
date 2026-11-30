@@ -1,7 +1,6 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { ApiError, fetchCurrentUser } from "./api/auth";
-import { clearAuthSession } from "./components/BrandName";
+import { useAuth } from "./auth/authContext";
 import Landing from "./pages/Landing";
 import Home from "./pages/Home";
 import VerifyEmail from "./pages/VerifyEmail";
@@ -24,51 +23,20 @@ import ErrorBoundary from "./components/ErrorBoundary";
 const Spending = lazy(() => import("./pages/Spending"));
 
 /**
- * Allows /home only when /api/auth/me succeeds (HttpOnly cookie). No client-side flag can grant
- * access. With `adminOnly`, also requires the Admin role. This only decides what to show: the API
- * enforces access itself. An unreachable or failing server is not "signed out": it gets a retry screen,
- * so an outage does not throw the user back to the login page or clear their cached profile.
+ * Allows /home only when /api/auth/me succeeds (HttpOnly cookie), as held by AuthProvider. No client-side flag can
+ * grant access. With `adminOnly`, also requires the Admin role. This only decides what to show: the API enforces
+ * access itself. An unreachable server is not "signed out": it gets a retry screen. Keyed on the user id, so a
+ * different account signing in from another tab remounts the app instead of showing the old account's data.
  */
 const RequireAuth = ({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) => {
-  const [status, setStatus] = useState<"loading" | "ok" | "deny" | "notAdmin" | "unreachable">("loading");
-  const [unreachableMessage, setUnreachableMessage] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const { state, recheck } = useAuth();
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const verify = async () => {
-      setStatus("loading");
-      try {
-        const me = await fetchCurrentUser();
-        if (!cancelled) setStatus(adminOnly && me.role !== "Admin" ? "notAdmin" : "ok");
-      } catch (err) {
-        // Status 0 is a network failure; any 5xx is the server's problem. Neither says the session is gone.
-        if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
-          if (!cancelled) {
-            setUnreachableMessage(err.message);
-            setStatus("unreachable");
-          }
-          return;
-        }
-
-        clearAuthSession();
-        if (!cancelled) setStatus("deny");
-      }
-    };
-
-    void verify();
-    return () => {
-      cancelled = true;
-    };
-  }, [adminOnly, attempt]);
-
-  if (status === "unreachable") {
+  if (state.status === "unreachable") {
     return (
       <div className="d-flex min-vh-100 align-items-center justify-content-center p-3">
         <div className="glass-panel p-4 text-center" role="alert" style={{ maxWidth: 420 }}>
-          <p className="mb-3">{unreachableMessage}</p>
-          <button type="button" className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>
+          <p className="mb-3">{state.message}</p>
+          <button type="button" className="btn btn-primary" onClick={() => void recheck()}>
             Try again
           </button>
         </div>
@@ -76,7 +44,7 @@ const RequireAuth = ({ children, adminOnly = false }: { children: ReactNode; adm
     );
   }
 
-  if (status === "loading") {
+  if (state.status === "loading") {
     return (
       <div className="d-flex min-vh-100 align-items-center justify-content-center text-body-brand">
         Checking session…
@@ -84,15 +52,15 @@ const RequireAuth = ({ children, adminOnly = false }: { children: ReactNode; adm
     );
   }
 
-  if (status === "deny") {
+  if (state.status === "signedOut") {
     return <Navigate to="/" replace />;
   }
 
-  if (status === "notAdmin") {
+  if (adminOnly && state.me.role !== "Admin") {
     return <Navigate to="/home" replace />;
   }
 
-  return children;
+  return <Fragment key={state.me.id}>{children}</Fragment>;
 };
 
 const App = () => {

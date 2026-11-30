@@ -1,14 +1,16 @@
-import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import BrandName from "../BrandName";
 import type { AuthMode } from "../auth/AuthCard";
-import { hasCachedSignIn } from "./cachedSignIn";
+import { useAuth } from "../../auth/authContext";
 import SectionLink from "./SectionLink";
 
-/** Top bar for every public marketing page. A signed-in visitor gets Back to app instead of Log in and the trial. */
+/**
+ * Top bar for every public marketing page. A signed-in visitor gets Back to app instead of Log in and the trial.
+ * Neither shows until the server has answered, so the buttons don't flicker.
+ */
 const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => {
   const { pathname } = useLocation();
-  const [signedIn] = useState(hasCachedSignIn);
+  const { status } = useAuth().state;
 
   return (
     <nav className="navbar navbar-expand-lg glass-panel landing-nav">
@@ -51,7 +53,7 @@ const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => 
                 Support
               </SectionLink>
             </li>
-            {signedIn ? (
+            {status === "loading" ? null : status === "signedIn" ? (
               <li className="nav-item">
                 <Link className="btn btn-primary btn-sm text-nav px-3" to="/home">
                   Back to app

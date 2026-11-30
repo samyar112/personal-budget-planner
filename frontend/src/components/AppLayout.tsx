@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, fetchCurrentUser, logoutUser, resendVerification } from "../api/auth";
+import { ApiError, logoutUser, resendVerification } from "../api/auth";
+import { useAuth, useCurrentUser } from "../auth/authContext";
 import { startCheckout } from "../api/billing";
 import AmbientBackground from "./AmbientBackground";
 import BrandLogo from "./BrandLogo";
-import BrandName, { clearAuthSession } from "./BrandName";
+import BrandName from "./BrandName";
 import NavIcon, { type NavIconName } from "./NavIcon";
 import RestoreAccount from "./RestoreAccount";
 import useStripeRedirect from "./useStripeRedirect";
@@ -70,45 +71,28 @@ const AppLayout = () => {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState("");
-  const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
-  const [userId, setUserId] = useState("");
+  const me = useCurrentUser();
+  const { recheck, signedOut } = useAuth();
+  const isAdmin = me.role === "Admin";
+  const unverifiedEmail = me.emailVerified ? null : me.email;
+  const trialDaysRemaining = me.subscribed ? null : me.trialDaysRemaining;
+  const userId = me.id;
   /** ISO purge time while a deletion is pending. The API then answers only /me and restore, so pages are not shown. */
-  const [deletionScheduledFor, setDeletionScheduledFor] = useState<string | null>(null);
+  const deletionScheduledFor = me.deletionScheduledFor;
   /**
    * Whether the trial has ended without a subscription. The API enforces this (402); the layout mirrors it so
-   * pages don't load just to fail. Unknown until /me answers, so pages wait rather than flash errors.
+   * pages don't load just to fail. Admins have no trial (null days), so they are never locked.
    */
-  const [access, setAccess] = useState<"loading" | "open" | "locked">("loading");
+  const locked = !me.subscribed && me.trialDaysRemaining === 0;
   const checkout = useStripeRedirect(startCheckout);
 
   useIdleSignOut();
 
+  /** Asks the server again, e.g. after subscribing or restoring; every field above follows from the answer. */
   const refreshAccess = useCallback(() => {
-    fetchCurrentUser()
-      .then((me) => {
-        setUserId(me.id);
-        setDeletionScheduledFor(me.deletionScheduledFor);
-        setIsAdmin(me.role === "Admin");
-        setUnverifiedEmail(me.emailVerified ? null : me.email);
-        setTrialDaysRemaining(me.subscribed ? null : me.trialDaysRemaining);
-        // Admins have no trial (null days), so they are never locked.
-        setAccess(!me.subscribed && me.trialDaysRemaining === 0 ? "locked" : "open");
-      })
-      .catch(() => {
-        setUnverifiedEmail(null);
-        // The server still enforces the paywall; don't trap the user behind a failed /me.
-        setAccess("open");
-      });
-  }, []);
-
-  useEffect(() => {
-    refreshAccess();
-  }, [refreshAccess]);
-
-  const locked = access === "locked";
+    void recheck();
+  }, [recheck]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -147,8 +131,8 @@ const AppLayout = () => {
     } catch {
       // Still clear client state if the network call fails.
     }
-    clearAuthSession();
     navigate("/");
+    signedOut();
   };
 
   const groups = NAV_GROUPS.filter((group) => !group.adminOnly || isAdmin);
@@ -305,7 +289,7 @@ const AppLayout = () => {
             <TrialReminder userId={userId} daysRemaining={trialDaysRemaining} />
           )}
 
-          {access === "loading" ? null : deletionScheduledFor ? (
+          {deletionScheduledFor ? (
             <RestoreAccount purgeAt={deletionScheduledFor} onRestored={refreshAccess} />
           ) : locked && !UNLOCKED_PATHS.has(pathname) ? (
             <Navigate to={UNLOCKED_PATH} replace />

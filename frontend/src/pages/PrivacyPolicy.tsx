@@ -271,12 +271,6 @@ const PrivacyPolicy = () => (
                   <td>Renews your sign-in. Sent only to our sign-in service and not readable by scripts.</td>
                   <td>Up to 7 days</td>
                 </tr>
-                <tr>
-                  <td><code>vaultbudget-user</code></td>
-                  <td>Local storage</td>
-                  <td>Remembers your display name and email on this device.</td>
-                  <td>Until you sign out</td>
-                </tr>
               </tbody>
             </table>
           </div>

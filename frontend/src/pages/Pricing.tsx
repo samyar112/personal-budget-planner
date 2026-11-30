@@ -6,7 +6,7 @@ import AuthDialog from "../components/auth/AuthDialog";
 import type { AuthMode } from "../components/auth/AuthCard";
 import PublicFooter from "../components/landing/PublicFooter";
 import PublicNav from "../components/landing/PublicNav";
-import { hasCachedSignIn } from "../components/landing/cachedSignIn";
+import { useAuth } from "../auth/authContext";
 import { PLAN_INCLUDED } from "../components/planIncluded";
 import "./Landing.css";
 import "./Pricing.css";
@@ -74,7 +74,8 @@ const Pricing = () => {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
   // Signed-in readers come from Settings; they subscribe there, so the trial buttons would only open sign-up.
-  const [signedIn] = useState(hasCachedSignIn);
+  const { status } = useAuth().state;
+  const signedIn = status === "signedIn";
 
   const openAuth = (mode: AuthMode) => {
     setAuthMode(mode);
@@ -104,7 +105,7 @@ const Pricing = () => {
               <span className="pricing-card__per">/ month</span>
             </div>
             <p className="pricing-card__after">after your {TRIAL_DAYS}-day free trial</p>
-            {signedIn ? (
+            {status === "loading" ? null : signedIn ? (
               <Link className="btn btn-primary text-nav w-100" to="/settings">
                 Subscribe in Settings
               </Link>
@@ -160,7 +161,7 @@ const Pricing = () => {
           </div>
         </section>
 
-        {!signedIn && (
+        {(status === "signedOut" || status === "unreachable") && (
           <section className="container pricing-cta text-center">
             <h2 className="pricing-cta__title">Start your free trial</h2>
             <p className="text-body-secondary mb-4">
