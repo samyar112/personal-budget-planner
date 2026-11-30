@@ -39,7 +39,7 @@ const ForgotPassword = () => {
       <div className="container py-5" style={{ maxWidth: 520 }}>
         <div className="glass-panel p-4">
           <div className="mb-3 text-center">
-            <BrandName logoSize="sm" />
+            <BrandName logoSize="sm" tagline />
           </div>
           <h1 className="h4 text-headline text-center">Forgot your password?</h1>
 

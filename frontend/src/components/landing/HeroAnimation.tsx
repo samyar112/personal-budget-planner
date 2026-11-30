@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SAMPLE_BARS, SAMPLE_ROWS, SAMPLE_SCORE, SAMPLE_TIP } from "./sampleData";
 import "./HeroAnimation.css";
 
 /**
@@ -7,44 +8,30 @@ import "./HeroAnimation.css";
  * Pauses on hover and off screen; reduced-motion users get the final frame with no timers.
  */
 
-type Row = { merchant: string; account: string; category: string; amount: string };
-
-const ROWS: Row[] = [
-  { merchant: "Green Market", account: "Checking", category: "Groceries", amount: "−$64.20" },
-  { merchant: "Blue Fork Bistro", account: "Credit card", category: "Dining", amount: "−$48.20" },
-  { merchant: "City Power & Light", account: "Checking", category: "Bills", amount: "−$92.00" },
-  { merchant: "Metro Transit", account: "Credit card", category: "Transport", amount: "−$24.50" },
-];
-
-const BARS = [
-  { label: "Groceries", value: "$412", share: 0.82 },
-  { label: "Dining", value: "$310", share: 0.62, highlight: true },
-  { label: "Bills", value: "$236", share: 0.47 },
-  { label: "Transport", value: "$148", share: 0.3 },
-];
-
-const SCORE = 74;
+const ROWS = SAMPLE_ROWS;
+const BARS = SAMPLE_BARS;
+const SCORE = SAMPLE_SCORE;
 const RING_RADIUS = 26;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /** How long each step is held, in ms. Index = step number. */
 const STEP_MS = [
-  400, // 0  empty frames
-  750, // 1  bank row: connecting
-  500, // 2  bank linked
-  750, // 3  PDF row: uploading
-  600, // 4  PDF uploaded
-  300, // 5  ledger row 1
-  300, // 6  ledger row 2
-  300, // 7  ledger row 3
-  550, // 8  ledger row 4
-  850, // 9  categories tagged
-  900, // 10 bars grow
-  1000, // 11 score ring fills
-  850, // 12 payload card: full transaction
-  1100, // 13 identifying fields drop out
-  2600, // 14 tip appears, hold
-  500, // 15 fade out, then loop
+  250, // 0  empty frames
+  450, // 1  bank row: connecting
+  300, // 2  bank linked
+  450, // 3  PDF row: uploading
+  350, // 4  PDF uploaded
+  180, // 5  ledger row 1
+  180, // 6  ledger row 2
+  180, // 7  ledger row 3
+  350, // 8  ledger row 4
+  550, // 9  categories tagged
+  600, // 10 bars grow
+  650, // 11 score ring fills
+  550, // 12 payload card: full transaction
+  700, // 13 identifying fields drop out
+  2200, // 14 tip appears, hold
+  400, // 15 fade out, then loop
 ];
 
 const FINAL_STEP = 14;
@@ -132,14 +119,23 @@ const HeroAnimation = () => {
                 <li key={row.merchant} className={`hero-anim__row${on(index + 5)}`}>
                   <div className="hero-anim__row-main">
                     <span className="hero-anim__merchant">{row.merchant}</span>
-                    <span className="hero-anim__account">{row.account}</span>
+                    <span className="hero-anim__meta">
+                      {row.account}
+                      <span
+                        className={`hero-anim__category${on(9)}`}
+                        style={{ transitionDelay: `${index * 120}ms` }}
+                      >
+                        <i
+                          className={`hero-anim__swatch${
+                            BARS.find((bar) => bar.label === row.category)?.highlight
+                              ? " hero-anim__swatch--primary"
+                              : ""
+                          }`}
+                        />
+                        {row.category}
+                      </span>
+                    </span>
                   </div>
-                  <span
-                    className={`hero-anim__tag${on(9)}`}
-                    style={{ transitionDelay: `${index * 120}ms` }}
-                  >
-                    {row.category}
-                  </span>
                   <span className="hero-anim__amount">{row.amount}</span>
                 </li>
               ))}
@@ -192,12 +188,12 @@ const HeroAnimation = () => {
             <div className="hero-anim__payload">
               <span className={`hero-anim__field hero-anim__field--drop${on(13)}`}>Blue Fork Bistro</span>
               <span className={`hero-anim__field hero-anim__field--drop${on(13)}`}>Card ••4821</span>
-              <span className="hero-anim__field hero-anim__field--keep">dining</span>
-              <span className="hero-anim__field hero-anim__field--keep">credit card</span>
+              <span className="hero-anim__field hero-anim__field--keep">Dining</span>
+              <span className="hero-anim__field hero-anim__field--keep">Credit card</span>
               <span className="hero-anim__field hero-anim__field--keep">$48.20</span>
             </div>
             <p className={`hero-anim__tip${on(14)}`}>
-              <strong>Tip:</strong> Dining averages $310 a month. A $250 cap frees $60 for savings.
+              <strong>Tip:</strong> {SAMPLE_TIP}
             </p>
           </section>
         </div>
