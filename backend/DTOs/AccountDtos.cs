@@ -1,8 +1,5 @@
 namespace backend.DTOs;
 
-/// <summary>The account email, retyped as a deliberate step before a deletion code is sent.</summary>
-public sealed record RequestDeletionCodeRequest(string? Email);
-
 /// <summary>A deletion code has been emailed. The code itself never appears here.</summary>
 public sealed record DeletionCodeResponse(
     Guid ChallengeId,

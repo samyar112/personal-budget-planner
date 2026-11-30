@@ -27,21 +27,14 @@ public sealed class AccountController(
 {
     private const string AdminRefused = "Admin accounts cannot be deleted here.";
 
-    /// <summary>
-    /// Emails a deletion code once the retyped email matches the account (400 otherwise, and nothing is sent).
-    /// The caller is already signed in, so a mismatch reveals nothing about other accounts. 403 for admins, who
-    /// would otherwise risk locking out the last admin.
-    /// </summary>
+    /// <summary>Emails a deletion code. 403 for admins, who would otherwise risk locking out the last admin.</summary>
     [EnableRateLimiting(AuthSecurityExtensions.ResendLoginCodeRateLimitPolicy)]
     [HttpPost("deletion/code")]
     [ProducesResponseType<DeletionCodeResponse>(StatusCodes.Status202Accepted)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    public async Task<ActionResult<DeletionCodeResponse>> RequestDeletionCode(
-        [FromBody] RequestDeletionCodeRequest request,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<DeletionCodeResponse>> RequestDeletionCode(CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))
         {
@@ -57,12 +50,6 @@ public sealed class AccountController(
         if (user.Role == UserRole.Admin)
         {
             return Problem(AdminRefused, statusCode: StatusCodes.Status403Forbidden);
-        }
-
-        // Stored emails are already trimmed and lower-case (see register and Google sign-in).
-        if (request.Email?.Trim().ToLowerInvariant() != user.Email)
-        {
-            return Problem("That email doesn't match your account.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         var challenge = await codes.IssueAsync(user, LoginChallengePurpose.DeleteAccount, cancellationToken);

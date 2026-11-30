@@ -30,7 +30,6 @@ namespace backend.Tests;
  * 10. The purge removes only accounts past the grace period, with all their rows; other users are untouched
  *     and admin audit entries survive with the target cleared.
  * 11. The code endpoints are rate-limited with the same policies as the login code.
- * 12. A code is sent only when the retyped email matches the account (case and spaces ignored); otherwise 400.
  */
 public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -47,41 +46,23 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
     [Fact]
     public async Task RequestCode_NeedsSession_RefusesAdmins_AndEmailsUsers()
     {
-        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PostAsJsonAsync(
-            "/api/account/deletion/code", new RequestDeletionCodeRequest("anyone@example.com"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _factory.CreateClient().PostAsync("/api/account/deletion/code", null)).StatusCode);
 
         var (_, adminEmail) = await SeedUserAsync(role: UserRole.Admin);
         var admin = await SignedInAsync(adminEmail);
-        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync(
-            "/api/account/deletion/code", new RequestDeletionCodeRequest(adminEmail))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync("/api/account/deletion/code", null)).StatusCode);
 
         var (_, email) = await SeedUserAsync();
         var client = await SignedInAsync(email);
         var sentBefore = _factory.Emails.Sent.Count(message => message.To == email);
 
-        var response = await client.PostAsJsonAsync(
-            "/api/account/deletion/code", new RequestDeletionCodeRequest($"  {email.ToUpperInvariant()} "));
+        var response = await client.PostAsync("/api/account/deletion/code", null);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.NotNull(await response.Content.ReadFromJsonAsync<DeletionCodeResponse>());
         Assert.Equal(sentBefore + 1, _factory.Emails.Sent.Count(message => message.To == email));
         Assert.Matches(@"\b\d{6}\b", _factory.Emails.LastTo(email).TextBody);
-    }
-
-    [Fact]
-    public async Task RequestCode_WithMismatchedEmail_Returns400_AndSendsNothing()
-    {
-        var (_, email) = await SeedUserAsync();
-        var client = await SignedInAsync(email);
-        var sentBefore = _factory.Emails.Sent.Count(message => message.To == email);
-
-        var wrong = await client.PostAsJsonAsync(
-            "/api/account/deletion/code", new RequestDeletionCodeRequest($"other.{email}"));
-        var missing = await client.PostAsJsonAsync("/api/account/deletion/code", new { });
-
-        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
-        Assert.Equal(sentBefore, _factory.Emails.Sent.Count(message => message.To == email));
     }
 
     [Fact]
@@ -91,7 +72,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         var (userId, email) = await SeedUserAsync(customerId: customerId);
         var accessToken = await SeedPlaidItemAsync(userId);
         var client = await SignedInAsync(email);
-        var challenge = await RequestCodeAsync(client, email);
+        var challenge = await RequestCodeAsync(client);
         var realCode = CapturingEmailSender.CodeFrom(_factory.Emails.LastTo(email));
         var wrongCode = realCode == "000000" ? "111111" : "000000";
 
@@ -122,7 +103,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         Assert.Null((await FindAsync(userId))!.DeletionRequestedAt);
 
         // A deletion code cannot finish a login.
-        var deletion = await RequestCodeAsync(signedIn, email);
+        var deletion = await RequestCodeAsync(signedIn);
         var deletionCode = CapturingEmailSender.CodeFrom(_factory.Emails.LastTo(email));
         var stranger = _factory.CreateClient();
         var loginAttempt = await stranger.PostAsJsonAsync(
@@ -197,7 +178,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         var (userId, email) = await SeedUserAsync(customerId: customerId);
         var accessToken = await SeedPlaidItemAsync(userId);
         var client = await SignedInAsync(email);
-        var challenge = await RequestCodeAsync(client, email);
+        var challenge = await RequestCodeAsync(client);
         var code = CapturingEmailSender.CodeFrom(_factory.Emails.LastTo(email));
         _factory.Billing.Fail = true;
 
@@ -241,8 +222,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/transactions")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/billing/checkout", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/plaid/items")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(
-            "/api/account/deletion/code", new RequestDeletionCodeRequest(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/account/deletion/code", null)).StatusCode);
 
         var restore = await client.PostAsync("/api/account/restore", null);
 
@@ -324,16 +304,16 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
     private static string CookieFrom(IEnumerable<string> setCookies, string name) =>
         setCookies.Single(header => header.StartsWith(name + "=", StringComparison.Ordinal)).Split(';')[0];
 
-    private async Task<DeletionCodeResponse> RequestCodeAsync(HttpClient client, string email)
+    private async Task<DeletionCodeResponse> RequestCodeAsync(HttpClient client)
     {
-        var response = await client.PostAsJsonAsync("/api/account/deletion/code", new RequestDeletionCodeRequest(email));
+        var response = await client.PostAsync("/api/account/deletion/code", null);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DeletionCodeResponse>())!;
     }
 
     private async Task<HttpResponseMessage> ConfirmAsync(HttpClient client, string email)
     {
-        var challenge = await RequestCodeAsync(client, email);
+        var challenge = await RequestCodeAsync(client);
         var code = CapturingEmailSender.CodeFrom(_factory.Emails.LastTo(email));
         return await client.PostAsJsonAsync("/api/account/deletion", new ConfirmDeletionRequest(challenge.ChallengeId, code));
     }
