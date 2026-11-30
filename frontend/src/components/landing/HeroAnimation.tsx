@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { SAMPLE_BARS, SAMPLE_ROWS, SAMPLE_SCORE, SAMPLE_TIP } from "./sampleData";
 import "./HeroAnimation.css";
 
@@ -14,8 +14,11 @@ const SCORE = SAMPLE_SCORE;
 const RING_RADIUS = 26;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-/** How long each step is held, in ms. Index = step number. */
-const STEP_MS = [
+/** Playback pace: multiplies step holds, stagger delays and CSS transitions. 1 = original. */
+const SPEED = 0.6;
+
+/** How long each step is held at SPEED 1, in ms. Index = step number. */
+const BASE_STEP_MS = [
   250, // 0  empty frames
   450, // 1  bank row: connecting
   300, // 2  bank linked
@@ -30,12 +33,15 @@ const STEP_MS = [
   650, // 11 score ring fills
   550, // 12 payload card: full transaction
   700, // 13 identifying fields drop out
-  2200, // 14 tip appears, hold
+  2200, // 14 tip appears, hold (not scaled, so the tip stays readable)
   400, // 15 fade out, then loop
 ];
 
 const FINAL_STEP = 14;
 const FADE_STEP = 15;
+
+const STEP_MS = BASE_STEP_MS.map((ms, index) => (index === FINAL_STEP ? ms : ms * SPEED));
+const ROOT_STYLE = { "--hero-anim-speed": SPEED } as CSSProperties;
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -73,6 +79,7 @@ const HeroAnimation = () => {
     <div
       ref={rootRef}
       className={`hero-showcase${step >= FADE_STEP ? " is-fading" : ""}`}
+      style={ROOT_STYLE}
       aria-hidden="true"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -123,7 +130,7 @@ const HeroAnimation = () => {
                       {row.account}
                       <span
                         className={`hero-anim__category${on(9)}`}
-                        style={{ transitionDelay: `${index * 120}ms` }}
+                        style={{ transitionDelay: `${index * 120 * SPEED}ms` }}
                       >
                         <i
                           className={`hero-anim__swatch${
@@ -153,7 +160,7 @@ const HeroAnimation = () => {
                       className={`hero-anim__fill${bar.highlight ? " hero-anim__fill--primary" : ""}${on(10)}`}
                       style={{
                         transform: on(10) ? `scaleX(${bar.share})` : "scaleX(0)",
-                        transitionDelay: `${index * 110}ms`,
+                        transitionDelay: `${index * 110 * SPEED}ms`,
                       }}
                     />
                   </span>
