@@ -16,13 +16,9 @@ async function problemDetail(response: Response): Promise<string | null> {
   }
 }
 
-/** Emails a 6-digit code to confirm deleting the account, once `email` matches the account's. Works for password and Google users alike. */
-export async function requestDeletionCode(email: string): Promise<DeletionChallenge> {
-  const response = await apiFetch("/api/account/deletion/code", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
+/** Emails a 6-digit code to confirm deleting the account. Works for password and Google users alike. */
+export async function requestDeletionCode(): Promise<DeletionChallenge> {
+  const response = await apiFetch("/api/account/deletion/code", { method: "POST" });
   if (response.ok) {
     return (await response.json()) as DeletionChallenge;
   }

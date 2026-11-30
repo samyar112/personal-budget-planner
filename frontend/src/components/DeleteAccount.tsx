@@ -7,29 +7,22 @@ import { clearAuthSession } from "./BrandName";
 type Step = { kind: "idle" } | { kind: "code"; challengeId: string };
 
 /**
- * The Delete account card on Settings. Three deliberate steps: retyping the account email, an emailed code (Google users have no password to
+ * The Delete account card on Settings. Two deliberate steps: an emailed code (Google users have no password to
  * re-enter) and an explicit checkbox. On success the API has already signed the user out everywhere.
  */
 const DeleteAccount = ({ email }: { email: string }) => {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  const [typedEmail, setTypedEmail] = useState("");
-  const [emailTouched, setEmailTouched] = useState(false);
   const [code, setCode] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // The API checks this too; here it only keeps the button disabled until the email is typed out.
-  const emailMatches = typedEmail.trim().toLowerCase() === email.toLowerCase();
-  // Shown only after the field loses focus, so a half-typed address is not flagged from the first letter.
-  const showEmailMismatch = emailTouched && typedEmail.trim() !== "" && !emailMatches;
-
   const sendCode = async () => {
     setBusy(true);
     setError("");
     try {
-      const challenge = await requestDeletionCode(typedEmail.trim());
+      const challenge = await requestDeletionCode();
       setStep({ kind: "code", challengeId: challenge.challengeId });
       setCode("");
     } catch (err) {
@@ -74,41 +67,10 @@ const DeleteAccount = ({ email }: { email: string }) => {
         </ul>
 
         {step.kind === "idle" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (emailMatches) void sendCode();
-            }}
-            noValidate
-          >
-            <label htmlFor="delete-email" className="form-label small">
-              Type your email address to continue
-            </label>
-            <div className="mb-3">
-              <input
-                id="delete-email"
-                type="email"
-                className={`form-control${showEmailMismatch ? " is-invalid" : ""}`}
-                style={{ maxWidth: 360 }}
-                autoComplete="off"
-                spellCheck={false}
-                value={typedEmail}
-                onChange={(event) => setTypedEmail(event.target.value)}
-                onBlur={() => setEmailTouched(true)}
-                aria-invalid={showEmailMismatch}
-                aria-describedby={showEmailMismatch ? "delete-email-error" : undefined}
-              />
-              {showEmailMismatch && (
-                <div id="delete-email-error" className="invalid-feedback d-block">
-                  That doesn't match the email on this account.
-                </div>
-              )}
-            </div>
-            <button type="submit" className="btn btn-outline-danger" disabled={busy || !emailMatches}>
-              {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}
-              Email me a code
-            </button>
-          </form>
+          <button type="button" className="btn btn-outline-danger" onClick={() => void sendCode()} disabled={busy}>
+            {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}
+            Email me a code
+          </button>
         ) : (
           <form onSubmit={(event) => void submit(event)} noValidate>
             <label htmlFor="delete-code" className="form-label small">
