@@ -1,0 +1,234 @@
+/* =========================
+   PRICING PAGE
+   Nav, footer, eyebrow and auth dialog styles come from Landing.css.
+========================= */
+
+.pricing-hero {
+  padding: 56px 0 32px;
+}
+
+.pricing-hero__title {
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  margin-bottom: 10px;
+}
+
+.pricing-hero__sub {
+  font-size: 17px;
+  margin: 0 auto;
+  max-width: 520px;
+}
+
+.pricing-section-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-bottom: 20px;
+}
+
+/* ---- Plan card + trial timeline ---- */
+
+.pricing-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+  max-width: 1000px;
+  padding-bottom: 64px;
+}
+
+.pricing-card {
+  padding: 32px;
+  box-shadow: var(--shadow-lg), var(--glass-inset);
+}
+
+.pricing-card__price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pricing-card__amount {
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+  line-height: 1;
+}
+
+.pricing-card__per {
+  font-size: 17px;
+  color: var(--muted-foreground);
+}
+
+.pricing-card__after {
+  margin: 8px 0 20px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+.pricing-card__small {
+  margin: 10px 0 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.pricing-card__list {
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  padding-top: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.pricing-card__list li {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.pricing-card__list li::before {
+  content: "✓";
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pricing-timeline__steps {
+  display: grid;
+  gap: 0;
+}
+
+.pricing-timeline__steps li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.pricing-timeline__steps li:last-child {
+  border-bottom: 0;
+}
+
+.pricing-timeline__when {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.pricing-timeline__what {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--foreground);
+}
+
+/* ---- Why we charge ---- */
+
+.pricing-reasons {
+  padding-bottom: 64px;
+}
+
+.pricing-reasons__title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--foreground);
+  margin-bottom: 6px;
+}
+
+.pricing-reasons__body {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+/* ---- FAQ (native details/summary: keyboard and screen-reader friendly, no JS) ---- */
+
+.pricing-faq {
+  max-width: 760px;
+  padding-bottom: 64px;
+}
+
+.pricing-faq__item {
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.pricing-faq__item summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.pricing-faq__item summary::-webkit-details-marker {
+  display: none;
+}
+
+.pricing-faq__item summary::after {
+  content: "+";
+  font-size: 20px;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.pricing-faq__item[open] summary::after {
+  content: "−";
+}
+
+.pricing-faq__item summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.pricing-faq__item p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+
+/* ---- Closing CTA ---- */
+
+.pricing-cta {
+  padding-bottom: 80px;
+}
+
+.pricing-cta__title {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-bottom: 8px;
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 991px) {
+  .pricing-plan {
+    grid-template-columns: 1fr;
+    gap: 40px;
+    max-width: 520px;
+  }
+}
+
+@media (max-width: 576px) {
+  .pricing-hero {
+    padding-top: 40px;
+  }
+
+  .pricing-hero__title {
+    font-size: 32px;
+  }
+
+  .pricing-card {
+    padding: 24px;
+  }
+}
