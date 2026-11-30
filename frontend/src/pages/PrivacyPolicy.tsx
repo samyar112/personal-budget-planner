@@ -56,7 +56,7 @@ const PrivacyPolicy = () => (
             account numbers are never sent to it, and nothing is sent until you agree.
           </li>
           <li>Card payments are handled by Stripe. Your card details never reach us.</li>
-          <li>You can disconnect a bank at any time, and ask us to delete your account.</li>
+          <li>You can disconnect a bank at any time, and delete your account yourself from Settings.</li>
         </ul>
       </section>
 
@@ -290,7 +290,16 @@ const PrivacyPolicy = () => (
             <li>We keep your account and financial data for as long as your account is open.</li>
             <li>When you disconnect a bank, we revoke our access at Plaid and delete that bank&rsquo;s accounts and transactions straight away.</li>
             <li>Sign-in codes expire after 10 minutes. Sign-in sessions end after 15 minutes of inactivity and last at most 7 days.</li>
-            <li>When you ask us to delete your account, we delete your data within 30 days, except anything we must keep by law.</li>
+            <li>
+              When you delete your account, we cancel your subscription, delete your Stripe customer record and
+              disconnect your banks at Plaid straight away, along with those banks&rsquo; accounts and transactions.
+              You are signed out everywhere. Everything else is permanently deleted 30 days later. Until then you
+              can sign in to restore your account.
+            </li>
+            <li>
+              Stripe keeps its own records of past payments and invoices, as the law requires. Records of actions
+              our administrators took on your account are kept, but no longer identify you.
+            </li>
           </ul>
 
           <h2 id="security">7. How we protect it</h2>
@@ -315,6 +324,7 @@ const PrivacyPolicy = () => (
           </ul>
           <p>You can also, at any time:</p>
           <ul>
+            <li>Delete your account yourself from Settings, confirmed with a code sent to your email</li>
             <li>Disconnect any bank from the Accounts page</li>
             <li>Choose not to generate AI tips; nothing is sent to an AI provider unless you agree each time</li>
             <li>Cancel your subscription from the billing page</li>

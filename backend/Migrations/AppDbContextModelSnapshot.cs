@@ -105,7 +105,7 @@ namespace backend.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("TargetUserId")
+                    b.Property<Guid?>("TargetUserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
@@ -265,6 +265,11 @@ namespace backend.Migrations
 
                     b.Property<DateTime?>("LastSentAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<DateTime?>("UsedAt")
                         .IsConcurrencyToken()
@@ -474,6 +479,9 @@ namespace backend.Migrations
                     b.Property<DateTime>("DateEntered")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
@@ -517,6 +525,8 @@ namespace backend.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeletionRequestedAt");
 
                     b.HasIndex("Email")
                         .IsUnique();
@@ -588,8 +598,7 @@ namespace backend.Migrations
                     b.HasOne("backend.Models.User", null)
                         .WithMany()
                         .HasForeignKey("TargetUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("backend.Models.AiRecommendation", b =>

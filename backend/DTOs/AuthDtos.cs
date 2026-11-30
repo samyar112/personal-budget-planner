@@ -30,6 +30,7 @@ public sealed record RefreshResponse(DateTime ExpiresAt);
 
 /// <summary>
 /// Role is for showing or hiding admin navigation only. The API enforces access itself.
+/// <c>DeletionScheduledFor</c> is set while a deletion is pending; the app then shows only the restore screen.
 /// </summary>
 public sealed record MeResponse(
     Guid Id,
@@ -40,7 +41,8 @@ public sealed record MeResponse(
     DateTime? TrialEndsAt,
     int? TrialDaysRemaining,
     bool Subscribed,
-    DateTime? IdleExpiresAt);
+    DateTime? IdleExpiresAt,
+    DateTime? DeletionScheduledFor);
 
 /// <summary>The raw token from the emailed link. Never logged or stored.</summary>
 public sealed record VerifyEmailRequest(string Token);

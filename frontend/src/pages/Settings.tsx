@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, fetchCurrentUser, type MeResult } from "../api/auth";
 import { openBillingPortal, startCheckout } from "../api/billing";
+import DeleteAccount from "../components/DeleteAccount";
 import useStripeRedirect from "../components/useStripeRedirect";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; me: MeResult };
@@ -19,6 +20,7 @@ const plan = (me: MeResult): { status: string; detail: string } | null => {
 /**
  * Who you are and your plan, and the one home for Manage billing. Reachable after the trial ends: /me and the
  * billing calls are exempt from the paywall. Name and email are read-only here; editing needs re-authentication.
+ * Admins get no Delete account card: the API refuses it, so the last admin cannot lock everyone out.
  */
 const Settings = () => {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -109,6 +111,8 @@ const Settings = () => {
           )}
         </div>
       </section>
+
+      {me.role !== "Admin" && <DeleteAccount email={me.email} />}
     </>
   );
 };

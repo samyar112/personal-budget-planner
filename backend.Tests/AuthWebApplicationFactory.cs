@@ -169,6 +169,16 @@ public sealed class FakeBillingGateway : IBillingGateway
         return Task.FromResult($"https://billing.stripe.test/{customerId}");
     }
 
+    /// <summary>Every customer Stripe was asked to delete, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> CustomersDeleted { get; } = new();
+
+    public Task DeleteCustomerAsync(string customerId, CancellationToken cancellationToken)
+    {
+        ThrowIfFailing();
+        CustomersDeleted.Enqueue(customerId);
+        return Task.CompletedTask;
+    }
+
     private void ThrowIfFailing()
     {
         if (Fail)

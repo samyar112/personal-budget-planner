@@ -51,6 +51,8 @@ export type MeResult = {
   subscribed: boolean;
   /** ISO time this login is signed out if nothing happens. Moves forward with activity in any tab. */
   idleExpiresAt: string | null;
+  /** ISO time the account will be purged, while a deletion is pending. The app then shows only the restore screen. */
+  deletionScheduledFor: string | null;
 };
 
 export type ApiFieldErrors = Partial<

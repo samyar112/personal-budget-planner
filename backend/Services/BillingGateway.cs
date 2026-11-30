@@ -14,6 +14,12 @@ public interface IBillingGateway
 
     /// <summary>Stripe's hosted portal, where the user cancels or changes their card.</summary>
     Task<string> CreatePortalUrlAsync(string customerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes the customer, which cancels any subscription at once and drops the email and card Checkout stored.
+    /// A customer Stripe no longer has counts as deleted.
+    /// </summary>
+    Task DeleteCustomerAsync(string customerId, CancellationToken cancellationToken);
 }
 
 public sealed class StripeBillingGateway(IOptions<StripeOptions> options) : IBillingGateway
@@ -55,5 +61,17 @@ public sealed class StripeBillingGateway(IOptions<StripeOptions> options) : IBil
             },
             cancellationToken: cancellationToken);
         return session.Url;
+    }
+
+    public async Task DeleteCustomerAsync(string customerId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await new CustomerService(_client).DeleteAsync(customerId, cancellationToken: cancellationToken);
+        }
+        catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+        {
+            // Already gone at Stripe, e.g. a retry after a later step failed.
+        }
     }
 }

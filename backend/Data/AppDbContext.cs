@@ -39,6 +39,10 @@ public class AppDbContext : DbContext
             .Property(user => user.SubscriptionStatus)
             .HasMaxLength(32);
 
+        // The purge job looks for accounts whose grace period has ended.
+        modelBuilder.Entity<User>()
+            .HasIndex(user => user.DeletionRequestedAt);
+
         modelBuilder.Entity<User>()
             .Property(user => user.Role)
             .HasConversion<string>()
@@ -80,6 +84,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<LoginChallenge>(entity =>
         {
             entity.HasIndex(challenge => challenge.UserId);
+            entity.Property(challenge => challenge.Purpose).HasConversion<string>().HasMaxLength(20);
             // Two requests must not both spend the same attempt or the same code.
             entity.Property(challenge => challenge.Attempts).IsConcurrencyToken();
             entity.Property(challenge => challenge.UsedAt).IsConcurrencyToken();
@@ -89,7 +94,8 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // The audit trail must outlive the accounts it describes, so no cascade from either user.
+        // The audit trail must outlive the accounts it describes. Admins cannot be deleted, so the admin side
+        // restricts; a purged target is cleared rather than deleting the record of what was done.
         modelBuilder.Entity<AdminAuditEntry>(entity =>
         {
             entity.Property(entry => entry.Action).HasConversion<string>().HasMaxLength(20);
@@ -102,7 +108,7 @@ public class AppDbContext : DbContext
             entity.HasOne<User>()
                 .WithMany()
                 .HasForeignKey(entry => entry.TargetUserId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Account>(entity =>

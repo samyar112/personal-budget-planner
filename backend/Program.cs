@@ -40,9 +40,11 @@ builder.Services.AddOptions<ForwardedHeadersOptions>()
 builder.Services.AddDbContext<backend.Data.AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Deny-by-default paywall; exemptions are marked with [AllowWithoutSubscription].
+// Deny-by-default gates, in order: a pending deletion locks the account ([AllowWhileDeletionPending] exempts),
+// then the paywall ([AllowWithoutSubscription] exempts).
 builder.Services.AddControllers(options =>
 {
+    options.Filters.Add<DeletionPendingGateFilter>();
     options.Filters.Add<SubscriptionGateFilter>();
     options.Conventions.Add(new SubscriptionGateConvention());
 });
@@ -58,6 +60,7 @@ builder.Services.AddPlaid(builder.Configuration);
 builder.Services.AddAiAdvisor(builder.Configuration);
 builder.Services.AddGoogleSignIn(builder.Configuration);
 builder.Services.AddBilling(builder.Configuration);
+builder.Services.AddAccountDeletion(builder.Configuration);
 
 builder.Services
     .AddOptions<JwtOptions>()
@@ -133,22 +136,35 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
                 }
 
                 var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                var active = await db.Users
+                var account = await db.Users
                     .AsNoTracking()
                     .Where(user => user.Id == userId)
-                    .Select(user => (bool?)user.IsActive)
+                    .Select(user => new { user.IsActive, user.DeletionRequestedAt })
                     .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
-                if (active != true)
+                if (account?.IsActive != true)
                 {
                     context.Fail("Account is inactive.");
+                    return;
+                }
+
+                var sessionClaim = context.Principal?.FindFirstValue(TokenProvider.SessionIdClaim);
+
+                // Requesting deletion ends every session, but an access token outlives its session. While deletion
+                // is pending only a session started afterwards counts, so restoring takes a fresh sign-in.
+                if (account.DeletionRequestedAt is not null
+                    && (!Guid.TryParse(sessionClaim, out var pendingSessionId)
+                        || !await db.UserSessions.AsNoTracking().AnyAsync(
+                            session => session.Id == pendingSessionId && session.UserId == userId && session.EndedAt == null,
+                            context.HttpContext.RequestAborted)))
+                {
+                    context.Fail("Session ended by account deletion.");
                     return;
                 }
 
                 // Activity for the idle timeout. A failed write must not refuse an otherwise valid request.
                 // A tab asking whether the session went idle is not activity, or checking would prevent sign-out.
                 // The header can only make the caller's own session less alive, so trusting it is safe.
-                var sessionClaim = context.Principal?.FindFirstValue(TokenProvider.SessionIdClaim);
                 var isIdleCheck = context.Request.Headers.ContainsKey(RefreshTokenService.IdleCheckHeader);
                 if (!isIdleCheck && Guid.TryParse(sessionClaim, out var sessionId))
                 {

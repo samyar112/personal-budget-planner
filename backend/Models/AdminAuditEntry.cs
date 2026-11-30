@@ -16,7 +16,8 @@ public class AdminAuditEntry
 
     public Guid AdminId { get; set; }
 
-    public Guid TargetUserId { get; set; }
+    /// <summary>Null once the target's account has been purged; the admin's action is still on record.</summary>
+    public Guid? TargetUserId { get; set; }
 
     public AdminAction Action { get; set; }
 
