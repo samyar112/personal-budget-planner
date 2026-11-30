@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { BRAND_NAME } from "../components/BrandName";
 import AmbientBackground from "../components/AmbientBackground";
 import AuthDialog from "../components/auth/AuthDialog";
@@ -24,6 +24,13 @@ const Landing = () => {
   /** Auth lives in a modal dialog so the hero animation stays on screen behind it. */
   const [authOpen, setAuthOpen] = useState(() => Boolean(routeState?.notice || routeState?.auth));
   const [authMode, setAuthMode] = useState<AuthMode>("login");
+
+  // Route state survives a reload, so clear it once read: the idle notice belongs to the redirect that set it,
+  // not to every later visit in this tab.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (location.state) navigate(location.pathname + location.hash, { replace: true, state: null });
+  }, [location.state, location.pathname, location.hash, navigate]);
 
   // Arriving from another page via "/#section": scroll there once the sections have rendered.
   useEffect(() => {

@@ -29,7 +29,6 @@ const INCLUDED = [
 
 const TIMELINE = [
   { when: "Today", what: "Sign up and get everything. No card needed." },
-  { when: "Day 5", what: "A reminder in the app: 2 days left." },
   { when: `Day ${TRIAL_DAYS}`, what: `Subscribe for ${PRICE}/month to keep going. Your data stays safe either way.` },
 ];
 
