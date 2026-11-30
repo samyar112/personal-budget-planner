@@ -75,7 +75,7 @@ const ResetPassword = () => {
               <p className="text-body-brand">
                 You have been signed out everywhere. Log in with your new password.
               </p>
-              <Link className="btn btn-primary text-nav" to="/">
+              <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                 Continue to log in
               </Link>
             </div>

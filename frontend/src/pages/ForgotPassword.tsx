@@ -50,7 +50,7 @@ const ForgotPassword = () => {
                 expires in 15 minutes.
               </div>
               <div className="text-center">
-                <Link className="btn btn-primary text-nav" to="/">
+                <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
                   Back to log in
                 </Link>
               </div>
