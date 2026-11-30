@@ -146,18 +146,36 @@ public sealed class FakeBillingGateway : IBillingGateway
 
     public System.Collections.Concurrent.ConcurrentQueue<string> CustomersCreated { get; } = new();
 
+    /// <summary>When set, every call throws the way a Stripe outage or a rejected request does.</summary>
+    public bool Fail { get; set; }
+
     public Task<string> CreateCustomerAsync(Guid userId, CancellationToken cancellationToken)
     {
+        ThrowIfFailing();
         var id = $"cus_{Guid.NewGuid():N}";
         CustomersCreated.Enqueue(id);
         return Task.FromResult(id);
     }
 
-    public Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, CancellationToken cancellationToken) =>
-        Task.FromResult($"https://checkout.stripe.test/{customerId}");
+    public Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, CancellationToken cancellationToken)
+    {
+        ThrowIfFailing();
+        return Task.FromResult($"https://checkout.stripe.test/{customerId}");
+    }
 
-    public Task<string> CreatePortalUrlAsync(string customerId, CancellationToken cancellationToken) =>
-        Task.FromResult($"https://billing.stripe.test/{customerId}");
+    public Task<string> CreatePortalUrlAsync(string customerId, CancellationToken cancellationToken)
+    {
+        ThrowIfFailing();
+        return Task.FromResult($"https://billing.stripe.test/{customerId}");
+    }
+
+    private void ThrowIfFailing()
+    {
+        if (Fail)
+        {
+            throw new Stripe.StripeException("Stripe returned 500.");
+        }
+    }
 }
 
 /// <summary>

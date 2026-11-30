@@ -33,13 +33,16 @@ public sealed class BillingController(
         EventTypes.CustomerSubscriptionDeleted,
     ];
 
-    /// <summary>Starts Checkout. 409 when already subscribed; 503 when Stripe is not configured.</summary>
+    private const string StripeUnavailable = "Payments are unavailable right now. Try again in a few minutes.";
+
+    /// <summary>Starts Checkout. 409 when already subscribed; 502 when Stripe fails; 503 when Stripe is not configured.</summary>
     [HttpPost("checkout")]
     [Authorize(Policy = AuthSecurityExtensions.VerifiedEmailPolicy)]
     [ProducesResponseType<BillingRedirectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<BillingRedirectResponse>> Checkout(CancellationToken cancellationToken)
     {
@@ -59,25 +62,39 @@ public sealed class BillingController(
             return Problem("You are already subscribed.", statusCode: StatusCodes.Status409Conflict);
         }
 
-        // Create the customer first, so subscription webhooks always find a user to match.
-        if (user.StripeCustomerId is null)
+        string url;
+        try
         {
-            user.StripeCustomerId = await gateway.CreateCustomerAsync(user.Id, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            // Create the customer first, so subscription webhooks always find a user to match.
+            if (user.StripeCustomerId is null)
+            {
+                user.StripeCustomerId = await gateway.CreateCustomerAsync(user.Id, cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            url = await gateway.CreateCheckoutUrlAsync(user.StripeCustomerId, user.Id, cancellationToken);
+        }
+        catch (StripeException ex)
+        {
+            logger.LogError(ex, "Stripe checkout failed.");
+            return Problem(StripeUnavailable, statusCode: StatusCodes.Status502BadGateway);
         }
 
-        var url = await gateway.CreateCheckoutUrlAsync(user.StripeCustomerId, user.Id, cancellationToken);
         Response.Headers.CacheControl = "no-store";
         return Ok(new BillingRedirectResponse(url));
     }
 
-    /// <summary>Opens Stripe's billing portal to cancel or change the card. 404 for a user who never checked out.</summary>
+    /// <summary>
+    /// Opens Stripe's billing portal to cancel or change the card. 404 for a user who never checked out; 502 when
+    /// Stripe fails.
+    /// </summary>
     [HttpPost("portal")]
     [Authorize(Policy = AuthSecurityExtensions.VerifiedEmailPolicy)]
     [ProducesResponseType<BillingRedirectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<BillingRedirectResponse>> Portal(CancellationToken cancellationToken)
     {
@@ -97,7 +114,17 @@ public sealed class BillingController(
             return NotFound();
         }
 
-        var url = await gateway.CreatePortalUrlAsync(user.StripeCustomerId, cancellationToken);
+        string url;
+        try
+        {
+            url = await gateway.CreatePortalUrlAsync(user.StripeCustomerId, cancellationToken);
+        }
+        catch (StripeException ex)
+        {
+            logger.LogError(ex, "Stripe billing portal failed.");
+            return Problem(StripeUnavailable, statusCode: StatusCodes.Status502BadGateway);
+        }
+
         Response.Headers.CacheControl = "no-store";
         return Ok(new BillingRedirectResponse(url));
     }
@@ -119,6 +146,13 @@ public sealed class BillingController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        // Stripe always signs. A request without the header is not from Stripe, and the SDK would throw on it.
+        var signature = Request.Headers["Stripe-Signature"].ToString();
+        if (string.IsNullOrEmpty(signature))
+        {
+            return BadRequest();
+        }
+
         // The signature covers the exact bytes, so read the raw body rather than a model-bound object.
         using var reader = new StreamReader(Request.Body);
         var json = await reader.ReadToEndAsync(cancellationToken);
@@ -128,7 +162,7 @@ public sealed class BillingController(
         {
             stripeEvent = EventUtility.ConstructEvent(
                 json,
-                Request.Headers["Stripe-Signature"],
+                signature,
                 options.Value.WebhookSecret,
                 throwOnApiVersionMismatch: false);
         }

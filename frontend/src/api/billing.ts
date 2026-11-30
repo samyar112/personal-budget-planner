@@ -9,7 +9,9 @@ async function redirectUrl(path: string, failure: string): Promise<string> {
   throw new ApiError(
     response.status === 409
       ? "You are already subscribed."
-      : response.status === 503
+      : response.status === 502
+        ? "Payments are unavailable right now. Try again in a few minutes."
+        : response.status === 503
         ? "Payments are not set up yet."
         : response.status === 404
           ? "No billing history yet. Subscribe to get started."

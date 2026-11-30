@@ -16,6 +16,7 @@ import Insights from "./pages/Insights";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
+import Settings from "./pages/Settings";
 import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -129,6 +130,7 @@ const App = () => {
             />
             <Route path="/insights" element={<Insights />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/settings" element={<Settings />} />
             <Route
               path="/admin/users"
               element={
