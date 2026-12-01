@@ -22,6 +22,10 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
     private const int MaxMerchants = 50;
     private const int RecurringWindowMonths = 13;
 
+    // Same six months the health score and AI tips read; three is the fewest for a monthly average to mean much.
+    private const int CoverageMonths = 6;
+    private const int EnoughMonths = 3;
+
     /// <summary>
     /// Income, expenses and net cash flow for a date range, per account and in total. Internal transfers and
     /// credit card payments are left out (see <see cref="TransactionCategory.CountedInSummaries"/>). The
@@ -298,6 +302,41 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
         }
 
         return Ok(await healthScore.ComputeAsync(userId, DateOnly.FromDateTime(DateTime.UtcNow), cancellationToken));
+    }
+
+    /// <summary>
+    /// Which of the last <see cref="CoverageMonths"/> full calendar months have counted rows on included
+    /// accounts, so the dashboard can ask for more data and name the months it lacks. The current month is
+    /// left out because it is never complete.
+    /// </summary>
+    [HttpGet("coverage")]
+    [ProducesResponseType<HistoryCoverageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<HistoryCoverageResponse>> Coverage(CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var thisMonth = new DateOnly(today.Year, today.Month, 1);
+        var (rows, error) = await CountedRowsAsync(
+            thisMonth.AddMonths(-CoverageMonths), thisMonth.AddDays(-1), null, cancellationToken);
+        if (rows is null)
+        {
+            return error!;
+        }
+
+        var dates = await rows.Select(transaction => transaction.Date).Distinct().ToListAsync(cancellationToken);
+        var withRows = dates.Select(date => new CalendarMonth(date.Year, date.Month)).ToHashSet();
+        var months = Enumerable.Range(1, CoverageMonths)
+            .Reverse()
+            .Select(back => thisMonth.AddMonths(-back))
+            .Select(month => new CalendarMonth(month.Year, month.Month))
+            .ToList();
+        var covered = months.Where(withRows.Contains).ToList();
+
+        return Ok(new HistoryCoverageResponse(
+            covered,
+            months.Where(month => !withRows.Contains(month)).ToList(),
+            covered.Count >= EnoughMonths));
     }
 
     /// <summary>

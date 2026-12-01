@@ -80,6 +80,7 @@ public sealed class PlaidClient(HttpClient http, IOptions<PlaidOptions> options)
 {
     private const string ClientName = "VaultBudget AI";
     private static readonly string[] CountryCodes = ["US"];
+    private const int HistoryDays = 730;
 
     private readonly PlaidOptions _options = options.Value;
 
@@ -94,6 +95,9 @@ public sealed class PlaidClient(HttpClient http, IOptions<PlaidOptions> options)
                 client_name = ClientName,
                 user = new { client_user_id = userId.ToString() },
                 products = new[] { "transactions" },
+                // Plaid's maximum. Fixed when the bank is linked; the default 90 days is too little for the score,
+                // recurring detection and AI tips. Banks linked before this keep what they were given.
+                transactions = new { days_requested = HistoryDays },
                 country_codes = CountryCodes,
                 language = "en",
             },

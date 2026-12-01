@@ -65,6 +65,11 @@ namespace backend.Migrations
                     b.Property<Guid?>("PlaidItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Subtype")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");

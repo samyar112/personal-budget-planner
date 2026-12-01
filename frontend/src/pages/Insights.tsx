@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import HealthScoreCard from "../components/HealthScoreCard";
 import { ApiError } from "../api/auth";
 import { generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
 import { formatMoney } from "../api/transactions";
@@ -83,6 +84,8 @@ const Insights = () => {
           </Link>
         </div>
       </div>
+
+      <HealthScoreCard reloadKey={0} />
 
       <div className="card glass-card dashboard-card">
         <div className="card-body">

@@ -3,11 +3,15 @@ import { ApiError } from "../api/auth";
 import {
   fetchStatement,
   fetchStatementAccounts,
+  setStatementIncluded,
   uploadStatement,
   type StatementAccount,
   type StatementDetail,
 } from "../api/statements";
-import { formatMoney } from "../api/transactions";
+import { formatMoney, formatMonth } from "../api/transactions";
+
+// Below this, a monthly average means little; matches the server's coverage rule.
+const ENOUGH_MONTHS = 3;
 
 type ListState =
   | { status: "loading" }
@@ -27,17 +31,45 @@ function formatDate(date: string): string {
 }
 
 /**
- * Uploaded PDF statements, kept apart from the main ledger views: nothing here counts toward the
- * dashboard, charts, bills, health score or AI tips.
+ * Imported PDF statements, under the banks on Accounts. Each statement account starts out of every total; the
+ * switch includes it in the dashboard, charts, bills, health score and AI tips, unless a linked bank account has
+ * the same last four digits and already counts those rows.
  */
-const Statements = () => {
+const StatementsSection = ({ onChanged }: { onChanged?: () => void }) => {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [refresh, setRefresh] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "danger"; text: string } | null>(null);
+  const [switching, setSwitching] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const onToggle = async (account: StatementAccount) => {
+    setSwitching(true);
+    setNotice(null);
+    try {
+      const updated = await setStatementIncluded(account.id, !account.includeInInsights);
+      setList((current) =>
+        current.status === "ready"
+          ? { status: "ready", accounts: current.accounts.map((item) => (item.id === updated.id ? updated : item)) }
+          : current,
+      );
+      setDetail((current) =>
+        current.status === "ready" && current.detail.account.id === updated.id
+          ? { status: "ready", detail: { ...current.detail, account: updated } }
+          : current,
+      );
+      onChanged?.();
+    } catch (err) {
+      setNotice({
+        kind: "danger",
+        text: err instanceof ApiError ? err.message : "Could not change this statement. Try again.",
+      });
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -120,10 +152,10 @@ const Statements = () => {
   return (
     <div className="card glass-card dashboard-card">
       <div className="card-body">
-        <h4 className="mb-0">Statements</h4>
+        <h4 className="mb-0">Imported statements</h4>
         <p className="card-section-sub">
-          PDF statements are shown here only. They do not count toward your dashboard, bills, health score or AI
-          tips. The file is read once and not stored.
+          For a bank you cannot connect. A statement stays out of your insights until you include it. The PDF is
+          read once and not stored.
         </p>
 
         <form className="d-flex flex-wrap gap-2 align-items-center mb-3" onSubmit={onUpload}>
@@ -136,9 +168,9 @@ const Statements = () => {
             aria-label="PDF statement"
             disabled={uploading}
           />
-          <button type="submit" className="btn btn-dark" disabled={uploading}>
+          <button type="submit" className="btn btn-primary" disabled={uploading}>
             {uploading && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}
-            Upload
+            Import statement
           </button>
         </form>
 
@@ -164,7 +196,7 @@ const Statements = () => {
         )}
 
         {list.status === "ready" && list.accounts.length === 0 && (
-          <p className="text-body-secondary mb-0">No statements yet. Upload a PDF statement to see it here.</p>
+          <p className="text-body-secondary mb-0">No statements yet. Import a PDF statement to see it here.</p>
         )}
 
         {list.status === "ready" && list.accounts.length > 0 && (
@@ -179,6 +211,7 @@ const Statements = () => {
               {list.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name} · {account.transactionCount} transactions
+                  {account.includeInInsights ? " · included" : ""}
                 </option>
               ))}
             </select>
@@ -193,6 +226,8 @@ const Statements = () => {
 
             {detail.status === "ready" && (
               <>
+                <StatementInclusion account={detail.detail.account} switching={switching} onToggle={onToggle} />
+
                 <div className="d-flex flex-wrap gap-4 mb-3">
                   <div>
                     <div className="card-section-sub">Income</div>
@@ -250,4 +285,61 @@ const Statements = () => {
   );
 };
 
-export default Statements;
+/** Coverage line, the include switch, and why it is locked or worth a second thought. */
+const StatementInclusion = ({
+  account,
+  switching,
+  onToggle,
+}: {
+  account: StatementAccount;
+  switching: boolean;
+  onToggle: (account: StatementAccount) => void;
+}) => {
+  const switchId = `include-${account.id}`;
+  const first = account.firstDate?.slice(0, 7).split("-").map(Number);
+  const last = account.lastDate?.slice(0, 7).split("-").map(Number);
+  const span =
+    first && last
+      ? `${formatMonth({ year: first[0], month: first[1] })} – ${formatMonth({ year: last[0], month: last[1] })}`
+      : null;
+  const months = `${account.monthsCovered} month${account.monthsCovered === 1 ? "" : "s"}`;
+  const missing = account.missingMonths.map((month) => formatMonth(month)).join(", ");
+
+  return (
+    <div className="mb-3">
+      <p className="mb-2">
+        {span ? `Covers ${span} · ${months}` : "No transactions yet"}
+        {missing && <span className="text-body-secondary"> · missing {missing}</span>}
+      </p>
+
+      <div className="form-check form-switch mb-1">
+        <input
+          id={switchId}
+          type="checkbox"
+          role="switch"
+          className="form-check-input"
+          checked={account.includeInInsights}
+          disabled={switching || (account.matchesLinkedAccount && !account.includeInInsights)}
+          onChange={() => onToggle(account)}
+        />
+        <label htmlFor={switchId} className="form-check-label">
+          <strong>Include in insights</strong>
+        </label>
+      </div>
+
+      {account.matchesLinkedAccount && !account.includeInInsights ? (
+        <p className="small text-body-secondary mb-0">
+          Matches your linked account ending {account.mask}, which is already counted.
+        </p>
+      ) : (
+        account.monthsCovered < ENOUGH_MONTHS && (
+          <p className="small text-body-secondary mb-0">
+            Fewer than {ENOUGH_MONTHS} months: insights may be skewed. Import earlier statements for a fuller picture.
+          </p>
+        )
+      )}
+    </div>
+  );
+};
+
+export default StatementsSection;

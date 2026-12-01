@@ -1,7 +1,10 @@
 import { ApiError, apiFetch } from "./auth";
-import type { Transaction } from "./transactions";
+import type { CalendarMonth, Transaction } from "./transactions";
 
-/** A statement account. Its rows stay out of every total until merged. `mask` is the last four digits only. */
+/**
+ * A statement account. Its rows stay out of every total until the user includes it. `mask` is the last four
+ * digits only. `missingMonths` are empty months between the first and last row.
+ */
 export type StatementAccount = {
   id: string;
   name: string;
@@ -10,6 +13,11 @@ export type StatementAccount = {
   /** yyyy-MM-dd, or null when the account has no rows. */
   firstDate: string | null;
   lastDate: string | null;
+  includeInInsights: boolean;
+  monthsCovered: number;
+  missingMonths: CalendarMonth[];
+  /** A linked bank account has the same last four digits, so including this would count it twice. */
+  matchesLinkedAccount: boolean;
 };
 
 export type StatementDetail = {
@@ -67,4 +75,23 @@ export async function fetchStatement(id: string): Promise<StatementDetail> {
   }
 
   throw new ApiError("Could not load this statement. Try again.", response.status);
+}
+
+/** Includes or excludes a statement's rows in totals, charts, the health score and AI tips. */
+export async function setStatementIncluded(id: string, includeInInsights: boolean): Promise<StatementAccount> {
+  const response = await apiFetch(`/api/statements/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ includeInInsights }),
+  });
+  if (response.ok) {
+    return (await response.json()) as StatementAccount;
+  }
+
+  throw new ApiError(
+    response.status === 409
+      ? "This statement matches a linked bank account, which is already counted."
+      : "Could not change this statement. Try again.",
+    response.status,
+  );
 }
