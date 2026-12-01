@@ -82,7 +82,8 @@ services:
       AiAdvisor__ApiKey: ${AI_ADVISOR_API_KEY:-}
       Admin__Email: ${ADMIN_EMAIL:-}
       # appsettings.json lists two localhost origins; env vars override by index, so both are replaced.
-      # CORS is reviewed properly in D3.
+      # Only the Vercel origin is allowed. The browser reaches the API same-origin through the Vercel
+      # middleware, so CORS only governs other origins; see docs/deploy/D3-vercel-cors-cookies.md.
       Cors__AllowedOrigins__0: ${FRONTEND_BASE_URL:?set in .env}
       Cors__AllowedOrigins__1: ${FRONTEND_BASE_URL:?set in .env}
     depends_on:
