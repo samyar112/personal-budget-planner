@@ -119,6 +119,8 @@ public class AppDbContext : DbContext
             entity.Property(account => account.Mask).HasMaxLength(10);
             entity.Property(account => account.Type).HasMaxLength(20);
             entity.Property(account => account.Subtype).HasMaxLength(50);
+            // Stored as a string, like Transaction.Source, so a reordered enum cannot corrupt data.
+            entity.Property(account => account.Source).HasConversion<string>().HasMaxLength(20);
             entity.Property(account => account.CurrentBalance).HasPrecision(18, 2);
             entity.Property(account => account.CreditLimit).HasPrecision(18, 2);
             entity.HasIndex(account => account.UserId);

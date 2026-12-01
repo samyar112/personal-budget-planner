@@ -82,3 +82,16 @@ public sealed record RecurringStreamResponse(
 
 /// <summary>Active recurring charges, soonest first. <c>MonthlyTotal</c> is the sum of their monthly costs.</summary>
 public sealed record RecurringListResponse(decimal MonthlyTotal, IReadOnlyList<RecurringStreamResponse> Streams);
+
+/// <summary>A calendar month, as a year and a 1-based month.</summary>
+public sealed record CalendarMonth(int Year, int Month);
+
+/// <summary>
+/// How much history the analysis has: which of the last six full calendar months have at least one counted
+/// row on an included account, oldest first. <c>Enough</c> is three or more, the smallest window where a
+/// monthly average means anything. The current month is left out because it is never complete.
+/// </summary>
+public sealed record HistoryCoverageResponse(
+    IReadOnlyList<CalendarMonth> Covered,
+    IReadOnlyList<CalendarMonth> Missing,
+    bool Enough);

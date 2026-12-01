@@ -11,6 +11,9 @@ public class Account
     /// <summary>Institution name for display, for example "Sandbox Bank". Never an account number.</summary>
     public string? Institution { get; set; }
 
+    /// <summary>Which producer created this account.</summary>
+    public AccountSource Source { get; set; } = AccountSource.Plaid;
+
     /// <summary>Set when Plaid produced this account; null for seed or PDF accounts.</summary>
     public Guid? PlaidItemId { get; set; }
     public PlaidItem? PlaidItem { get; set; }
@@ -47,8 +50,9 @@ public class Account
 
     /// <summary>
     /// Whether this account's rows count in totals, charts, recurring detection, the health score and the AI
-    /// payload. False for PDF statement accounts, so a parse error or a statement for an account Plaid already
-    /// syncs cannot corrupt or double-count those figures. A post-V1 merge sets it to true.
+    /// payload. Statement accounts start false, so a parse error cannot corrupt those figures until the user
+    /// chooses to include one. A statement matching a linked bank account's last four digits cannot be
+    /// included, so it is never counted twice.
     /// </summary>
     public bool IncludeInTotals { get; set; } = true;
 

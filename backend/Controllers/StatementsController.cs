@@ -14,10 +14,10 @@ using Microsoft.EntityFrameworkCore;
 namespace backend.Controllers;
 
 /// <summary>
-/// PDF statement upload and the separate statement view. Uploaded rows land in the ledger as
-/// <see cref="TransactionSource.PdfUpload"/> on an account with <see cref="Account.IncludeInTotals"/> false,
-/// so they never reach totals, charts, recurring detection, the health score or the AI payload.
-/// The PDF itself is parsed in memory and never stored.
+/// PDF statement upload, the statement view and the include switch. Uploaded rows land in the ledger as
+/// <see cref="TransactionSource.PdfUpload"/> on an account with <see cref="AccountSource.Statement"/> and
+/// <see cref="Account.IncludeInTotals"/> false, so they reach totals, charts, recurring detection, the health
+/// score and the AI payload only once the user includes the account. The PDF is parsed in memory, never stored.
 /// </summary>
 [ApiController]
 [Route("api/statements")]
@@ -67,8 +67,7 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
 
         var account = await db.Accounts.FirstOrDefaultAsync(
             candidate => candidate.UserId == userId
-                && candidate.PlaidItemId == null
-                && !candidate.IncludeInTotals
+                && candidate.Source == AccountSource.Statement
                 && candidate.Mask == statement.Mask,
             cancellationToken);
         if (account is null)
@@ -78,6 +77,7 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
                 UserId = userId,
                 Name = $"Statement ending {statement.Mask}",
                 Mask = statement.Mask,
+                Source = AccountSource.Statement,
                 IncludeInTotals = false,
             };
             db.Accounts.Add(account);
@@ -115,16 +115,17 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
 
         var accounts = await StatementAccounts(userId)
             .OrderBy(account => account.CreatedAt)
-            .Select(account => new StatementAccountResponse(
-                account.Id,
-                account.Name,
-                account.Mask,
-                db.Transactions.Count(transaction => transaction.AccountId == account.Id),
-                db.Transactions.Where(transaction => transaction.AccountId == account.Id).Min(transaction => (DateOnly?)transaction.Date),
-                db.Transactions.Where(transaction => transaction.AccountId == account.Id).Max(transaction => (DateOnly?)transaction.Date)))
             .ToListAsync(cancellationToken);
+        var ids = accounts.Select(account => account.Id).ToList();
+        var dates = (await db.Transactions
+                .AsNoTracking()
+                .Where(transaction => transaction.UserId == userId && ids.Contains(transaction.AccountId))
+                .Select(transaction => new { transaction.AccountId, transaction.Date })
+                .ToListAsync(cancellationToken))
+            .ToLookup(row => row.AccountId, row => row.Date);
+        var linkedMasks = await LinkedMasksAsync(userId, cancellationToken);
 
-        return Ok(accounts);
+        return Ok(accounts.Select(account => AccountResponse(account, dates[account.Id].ToList(), linkedMasks)).ToList());
     }
 
     /// <summary>
@@ -165,13 +166,7 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
         var net = counted.Sum(row => row.Amount);
 
         return Ok(new StatementDetailResponse(
-            new StatementAccountResponse(
-                account.Id,
-                account.Name,
-                account.Mask,
-                rows.Count,
-                rows.Count == 0 ? null : rows.Min(row => row.Date),
-                rows.Count == 0 ? null : rows.Max(row => row.Date)),
+            AccountResponse(account, rows.Select(row => row.Date).ToList(), await LinkedMasksAsync(userId, cancellationToken)),
             income,
             income - net,
             net,
@@ -180,10 +175,104 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
                 .ToList()));
     }
 
+    /// <summary>
+    /// Includes or excludes one statement account. Nothing is deleted, so switching back undoes it fully.
+    /// Someone else's account, or one that is not a statement account, is 404. Including a statement whose
+    /// last four digits match a linked bank account is 409: those rows are already counted through the bank.
+    /// </summary>
+    [HttpPatch("{id:guid}")]
+    [ProducesResponseType<StatementAccountResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StatementAccountResponse>> SetIncluded(
+        Guid id, StatementInclusionRequest request, CancellationToken cancellationToken)
+    {
+        if (CallerId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+
+        var account = await db.Accounts.FirstOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.UserId == userId && candidate.Source == AccountSource.Statement,
+            cancellationToken);
+        if (account is null)
+        {
+            return NotFound();
+        }
+
+        var linkedMasks = await LinkedMasksAsync(userId, cancellationToken);
+        if (request.IncludeInInsights && account.Mask is { } mask && linkedMasks.Contains(mask))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Already counted",
+                detail: $"This statement matches your linked account ending {mask}, which is already counted.");
+        }
+
+        account.IncludeInTotals = request.IncludeInInsights;
+        await db.SaveChangesAsync(cancellationToken);
+
+        var dates = await db.Transactions
+            .AsNoTracking()
+            .Where(transaction => transaction.UserId == userId && transaction.AccountId == id)
+            .Select(transaction => transaction.Date)
+            .ToListAsync(cancellationToken);
+        return Ok(AccountResponse(account, dates, linkedMasks));
+    }
+
     private IQueryable<Account> StatementAccounts(Guid userId) =>
         db.Accounts
             .AsNoTracking()
-            .Where(account => account.UserId == userId && account.PlaidItemId == null && !account.IncludeInTotals);
+            .Where(account => account.UserId == userId && account.Source == AccountSource.Statement);
+
+    /// <summary>Last four digits of the caller's bank accounts that Plaid links, to spot a statement Plaid already syncs.</summary>
+    private async Task<HashSet<string>> LinkedMasksAsync(Guid userId, CancellationToken cancellationToken) =>
+        (await db.Accounts
+            .AsNoTracking()
+            .Where(account => account.UserId == userId
+                && account.Source == AccountSource.Plaid
+                && account.PlaidItemId != null
+                && account.Mask != null)
+            .Select(account => account.Mask!)
+            .ToListAsync(cancellationToken))
+        .ToHashSet();
+
+    /// <summary>
+    /// A statement account with its coverage: months that have rows, and the empty months between the first and
+    /// last row, oldest first.
+    /// </summary>
+    private static StatementAccountResponse AccountResponse(Account account, IReadOnlyList<DateOnly> dates, HashSet<string> linkedMasks)
+    {
+        var withRows = dates.Select(date => new CalendarMonth(date.Year, date.Month)).ToHashSet();
+        var missing = new List<CalendarMonth>();
+        if (dates.Count > 0)
+        {
+            var first = dates.Min();
+            var last = dates.Max();
+            for (var month = new DateOnly(first.Year, first.Month, 1); month <= last; month = month.AddMonths(1))
+            {
+                var calendar = new CalendarMonth(month.Year, month.Month);
+                if (!withRows.Contains(calendar))
+                {
+                    missing.Add(calendar);
+                }
+            }
+        }
+
+        return new StatementAccountResponse(
+            account.Id,
+            account.Name,
+            account.Mask,
+            dates.Count,
+            dates.Count == 0 ? null : dates.Min(),
+            dates.Count == 0 ? null : dates.Max(),
+            account.IncludeInTotals,
+            withRows.Count,
+            missing,
+            account.Mask is { } mask && linkedMasks.Contains(mask));
+    }
 
     /// <summary>
     /// Ledger rows for a statement. The external id hashes the account's mask, the line, and how many identical

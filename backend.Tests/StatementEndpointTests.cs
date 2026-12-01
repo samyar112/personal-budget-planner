@@ -33,6 +33,11 @@ namespace backend.Tests;
  * 11. The statement list shows statement accounts only; the detail returns figures and rows.
  * 12. Another user's statement account, and a non-statement account, are 404 on the detail.
  * 13. Parser: the header repeats per page; footers and totals between rows are skipped.
+ * 14. Including a statement makes its rows count in the summary and health score; excluding it undoes that.
+ * 15. Re-uploading after including lands on the same account, which stays included.
+ * 16. Including another user's statement account, or a non-statement account, returns 404.
+ * 17. A statement whose last four digits match a linked bank account cannot be included (409).
+ * 18. The list reports months covered and the months missing between the first and last row.
  */
 public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -321,6 +326,127 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
             parsed.Lines);
     }
 
+    [Fact]
+    public async Task Include_MakesRowsCount_AndExcludeUndoesIt()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var checking = await AddAccountAsync(userId, "Checking");
+        var month = new DateOnly(Today.Year, Today.Month, 1);
+        for (var back = 1; back <= 4; back++)
+        {
+            await AddRowAsync(userId, checking, 3000m, month.AddMonths(-back).AddDays(1), TransactionCategory.Income, "PAYROLL");
+        }
+
+        var client = await SignedInAsync(email);
+        var lines = Enumerable.Range(1, 4)
+            .Select(back => (month.AddMonths(-back).AddDays(6).ToString("MM/dd/yyyy"), "WHOLE FOODS", "-250.00"))
+            .ToArray();
+        var uploaded = await (await UploadAsync(client, Statement("6161", lines)))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>();
+        var summaryUrl = $"/api/transactions/summary?from={month.AddMonths(-6):yyyy-MM-dd}&to={Today:yyyy-MM-dd}";
+        var before = await client.GetFromJsonAsync<TransactionSummaryResponse>(summaryUrl);
+        var scoreBefore = await client.GetStringAsync("/api/transactions/health-score");
+
+        var include = await client.PatchAsJsonAsync($"/api/statements/{uploaded!.AccountId}", new StatementInclusionRequest(true));
+
+        Assert.Equal(HttpStatusCode.OK, include.StatusCode);
+        Assert.True((await include.Content.ReadFromJsonAsync<StatementAccountResponse>())!.IncludeInInsights);
+        var included = await client.GetFromJsonAsync<TransactionSummaryResponse>(summaryUrl);
+        Assert.Equal(before!.Expenses + 1000m, included!.Expenses);
+        Assert.NotEqual(scoreBefore, await client.GetStringAsync("/api/transactions/health-score"));
+
+        var exclude = await client.PatchAsJsonAsync($"/api/statements/{uploaded.AccountId}", new StatementInclusionRequest(false));
+
+        Assert.Equal(HttpStatusCode.OK, exclude.StatusCode);
+        var excluded = await client.GetFromJsonAsync<TransactionSummaryResponse>(summaryUrl);
+        Assert.Equal(before.Expenses, excluded!.Expenses);
+        Assert.Equal(scoreBefore, await client.GetStringAsync("/api/transactions/health-score"));
+        Assert.Equal(8, await CountRowsAsync(userId));
+    }
+
+    [Fact]
+    public async Task Upload_AfterIncluding_LandsOnSameAccountAndStaysIncluded()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        var october = await (await UploadAsync(client, Statement("8080", ("10/03/2026", "CORNER DELI", "-8.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>();
+        await client.PatchAsJsonAsync($"/api/statements/{october!.AccountId}", new StatementInclusionRequest(true));
+
+        var november = await (await UploadAsync(client, Statement("8080", ("11/03/2026", "CORNER DELI", "-8.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>();
+
+        Assert.Equal(october.AccountId, november!.AccountId);
+        Assert.Equal(1, await CountAccountsAsync(userId));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await db.Accounts.SingleAsync(candidate => candidate.UserId == userId);
+        Assert.True(account.IncludeInTotals);
+        Assert.Equal(AccountSource.Statement, account.Source);
+    }
+
+    [Fact]
+    public async Task Include_OtherUsersOrNonStatementAccount_ReturnsNotFound()
+    {
+        var (ownerId, ownerEmail) = await SeedUserAsync();
+        var owner = await SignedInAsync(ownerEmail);
+        var uploaded = await (await UploadAsync(owner, Statement("2121", ("10/01/2026", "STARBUCKS", "-5.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>();
+
+        var (intruderId, intruderEmail) = await SeedUserAsync();
+        var checking = await AddAccountAsync(intruderId, "Checking");
+        var intruder = await SignedInAsync(intruderEmail);
+
+        var theirs = await intruder.PatchAsJsonAsync($"/api/statements/{uploaded!.AccountId}", new StatementInclusionRequest(true));
+        var notStatement = await intruder.PatchAsJsonAsync($"/api/statements/{checking}", new StatementInclusionRequest(false));
+
+        Assert.Equal(HttpStatusCode.NotFound, theirs.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, notStatement.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False((await db.Accounts.SingleAsync(account => account.UserId == ownerId)).IncludeInTotals);
+        Assert.True((await db.Accounts.SingleAsync(account => account.Id == checking)).IncludeInTotals);
+    }
+
+    [Fact]
+    public async Task Include_MaskMatchesLinkedBankAccount_ReturnsConflict()
+    {
+        var (userId, email) = await SeedUserAsync();
+        await AddLinkedAccountAsync(userId, "4242");
+        var client = await SignedInAsync(email);
+        var uploaded = await (await UploadAsync(client, Statement("4242", ("10/01/2026", "STARBUCKS", "-5.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>();
+
+        var listed = Assert.Single((await client.GetFromJsonAsync<List<StatementAccountResponse>>("/api/statements"))!);
+        var include = await client.PatchAsJsonAsync($"/api/statements/{uploaded!.AccountId}", new StatementInclusionRequest(true));
+
+        Assert.True(listed.MatchesLinkedAccount);
+        Assert.Equal(HttpStatusCode.Conflict, include.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False((await db.Accounts.SingleAsync(account => account.Id == uploaded.AccountId)).IncludeInTotals);
+    }
+
+    [Fact]
+    public async Task List_ReportsMonthsCoveredAndMissing()
+    {
+        var (_, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        await UploadAsync(client, Statement(
+            "3131",
+            ("07/04/2026", "CORNER DELI", "-8.00"),
+            ("07/20/2026", "BOOK STORE", "-20.00"),
+            ("08/02/2026", "CORNER DELI", "-8.00"),
+            ("10/09/2026", "CORNER DELI", "-8.00")));
+
+        var account = Assert.Single((await client.GetFromJsonAsync<List<StatementAccountResponse>>("/api/statements"))!);
+
+        Assert.False(account.IncludeInInsights);
+        Assert.False(account.MatchesLinkedAccount);
+        Assert.Equal(3, account.MonthsCovered);
+        Assert.Equal([new CalendarMonth(2026, 9)], account.MissingMonths);
+    }
+
     private async Task<Dictionary<string, string>> SnapshotAsync(HttpClient client, Guid userId, string[] endpoints)
     {
         var snapshot = new Dictionary<string, string>();
@@ -434,6 +560,25 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
         db.Accounts.Add(account);
         await db.SaveChangesAsync();
         return account.Id;
+    }
+
+    /// <summary>A bank account Plaid produced, with the given last four digits.</summary>
+    private async Task AddLinkedAccountAsync(Guid userId, string mask)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var item = new PlaidItem { UserId = userId, ItemId = $"item-{Guid.NewGuid():N}", EncryptedAccessToken = "unused" };
+        db.PlaidItems.Add(item);
+        db.Accounts.Add(new Account
+        {
+            UserId = userId,
+            Name = "Linked Checking",
+            PlaidItemId = item.Id,
+            PlaidAccountId = $"acct-{Guid.NewGuid():N}",
+            Mask = mask,
+            Source = AccountSource.Plaid,
+        });
+        await db.SaveChangesAsync();
     }
 
     private async Task AddRowAsync(Guid userId, Guid accountId, decimal amount, DateOnly date, string category, string description)

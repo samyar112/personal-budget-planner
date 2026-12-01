@@ -20,7 +20,7 @@ public sealed class LedgerSeeder(AppDbContext db)
         var account = await db.Accounts.FirstOrDefaultAsync(candidate => candidate.UserId == userId, cancellationToken);
         if (account is null)
         {
-            account = new Account { UserId = userId, Name = "Sample Checking", Institution = "Sample Bank" };
+            account = new Account { UserId = userId, Name = "Sample Checking", Institution = "Sample Bank", Source = AccountSource.Sample };
             db.Accounts.Add(account);
         }
 

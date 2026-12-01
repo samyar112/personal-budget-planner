@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api/auth";
 import { fetchHealthScore, type HealthIndicator, type HealthScore } from "../api/transactions";
 
@@ -10,9 +11,10 @@ const tierOf = (score: number) => (score >= 80 ? "Healthy" : score >= 40 ? "Copi
 /**
  * The financial health score: the total and tier, each of the four components with its two indicators, and
  * a legend that explains every rule. The rule text comes from the server with the numbers, so the legend
- * always describes the arithmetic that produced them.
+ * always describes the arithmetic that produced them. `compact` shows only the total, with a link to the full
+ * breakdown on Insights.
  */
-const HealthScoreCard = ({ reloadKey }: { reloadKey: number }) => {
+const HealthScoreCard = ({ reloadKey, compact = false }: { reloadKey: number; compact?: boolean }) => {
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "ready"; health: HealthScore }
   >({ status: "loading" });
@@ -55,6 +57,11 @@ const HealthScoreCard = ({ reloadKey }: { reloadKey: number }) => {
             </h3>
           )}
         </div>
+        {compact && state.status === "ready" && (
+          <Link to="/insights" className="text-nav">
+            See breakdown →
+          </Link>
+        )}
         {state.status === "error" && (
           <div className="d-flex align-items-center gap-2">
             <span className="score-label">{state.message}</span>
@@ -65,7 +72,7 @@ const HealthScoreCard = ({ reloadKey }: { reloadKey: number }) => {
         )}
       </div>
 
-      {state.status === "ready" && (
+      {!compact && state.status === "ready" && (
         <>
           <div className="row g-3 mt-1">
             {state.health.components.map((component) => (

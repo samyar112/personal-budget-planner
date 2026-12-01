@@ -230,3 +230,23 @@ export function formatDate(date: string): string {
   const [year, month, day] = date.split("-");
   return `${month}/${day}/${year}`;
 }
+
+/** A calendar month; `month` is 1-based. */
+export type CalendarMonth = { year: number; month: number };
+
+/** Which of the last six full months have data on included accounts. `enough` is three or more. */
+export type HistoryCoverage = { covered: CalendarMonth[]; missing: CalendarMonth[]; enough: boolean };
+
+export async function fetchCoverage(): Promise<HistoryCoverage> {
+  const response = await apiFetch("/api/transactions/coverage");
+  if (response.ok) {
+    return (await response.json()) as HistoryCoverage;
+  }
+
+  throw new ApiError("Could not check your history. Try again.", response.status);
+}
+
+/** "Oct 2026", or "Oct" with `short`. */
+export function formatMonth({ year, month }: CalendarMonth, short = false): string {
+  return new Date(year, month - 1, 1).toLocaleDateString("en-US", short ? { month: "short" } : { month: "short", year: "numeric" });
+}
