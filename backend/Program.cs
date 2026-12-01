@@ -21,6 +21,9 @@ builder.Services
     .Validate(
         options => options.KnownNetworks.All(network => System.Net.IPNetwork.TryParse(network, out _)),
         "Proxy:KnownNetworks must be CIDR ranges such as 10.0.0.0/8.")
+    .Validate(
+        options => options.EdgeSecret.Length == 0 || options.EdgeSecret.Length >= 32,
+        "Proxy:EdgeSecret must be empty or at least 32 characters.")
     .ValidateOnStart();
 
 // Reverse proxies (Tailscale Funnel, Vercel rewrite) terminate TLS, so honour the forwarded headers,
@@ -206,6 +209,7 @@ var app = builder.Build();
 // Outermost, so an exception anywhere below is logged and answered with a generic 500.
 app.UseExceptionHandler();
 app.UseForwardedHeaders();
+app.UseEdgeClientIp();
 app.UseSecurityHeaders();
 
 if (app.Environment.IsDevelopment())
