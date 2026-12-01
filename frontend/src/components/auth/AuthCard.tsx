@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BrandName from "../BrandName";
 import { useAuth } from "../../auth/authContext";
@@ -72,6 +72,8 @@ type AuthCardProps = {
   /** Epoch ms until which /login stays paused after a 429. Owned by AuthDialog so it survives close. */
   cooldownUntil: number | null;
   onRateLimited: (until: number) => void;
+  /** What the dialog's loading overlay says while a request runs, or null when idle. */
+  onBusyChange: (message: string | null) => void;
   /** Close the dialog (the × button). */
   onDismiss: () => void;
 };
@@ -81,7 +83,7 @@ type AuthCardProps = {
  * Mounted only while the dialog is open, so closing it discards the password and any code step.
  * Sign up → POST /api/auth/register; login → POST /api/auth/login (HttpOnly JWT cookie).
  */
-const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss }: AuthCardProps) => {
+const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onBusyChange, onDismiss }: AuthCardProps) => {
   const navigate = useNavigate();
   const { signedIn } = useAuth();
   const [isLogin, setIsLogin] = useState(initialMode === "login");
@@ -89,6 +91,8 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  /** Code step's verify request plus the session load and redirect after it. */
+  const [codeSubmitting, setCodeSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [passwordSubmitted, setPasswordSubmitted] = useState(false);
   const [error, setError] = useState<string>("");
@@ -97,6 +101,19 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
   const isLoginCoolingDown =
     isLogin && cooldownUntil !== null && Date.now() < cooldownUntil;
   const isAuthBusy = loading || googleLoading || isLoginCoolingDown;
+  const busyMessage =
+    loading && !isLogin
+      ? "Creating your account..."
+      : loading || googleLoading || codeSubmitting
+        ? "Signing you in..."
+        : null;
+
+  useEffect(() => {
+    onBusyChange(busyMessage);
+  }, [busyMessage, onBusyChange]);
+
+  // Never leave the dialog locked once the card is gone.
+  useEffect(() => () => onBusyChange(null), [onBusyChange]);
 
   const [form, setForm] = useState<FormState>(emptyForm);
 
@@ -300,7 +317,8 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onDismiss
         <LoginCodeStep
           email={form.email.trim()}
           challenge={challenge}
-          onVerified={() => void completeSignIn()}
+          onVerified={completeSignIn}
+          onSubmittingChange={setCodeSubmitting}
           onCancel={() => {
             setChallenge(null);
             setForm((prev) => ({ ...prev, password: "" }));
