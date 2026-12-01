@@ -271,6 +271,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         Assert.False(await db.UserSessions.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.LoginChallenges.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.AiRecommendations.AnyAsync(row => row.UserId == dueId));
+        Assert.False(await db.CategoryBudgets.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.AdminAuditEntries.AnyAsync(row => row.TargetUserId == dueId));
         Assert.True(await db.AdminAuditEntries.AnyAsync(row => row.AdminId == adminId && row.TargetUserId == null));
 
@@ -391,6 +392,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         });
         db.LoginChallenges.Add(new LoginChallenge { UserId = userId, CodeHash = "x", ExpiresAt = DateTime.UtcNow });
         db.AiRecommendations.Add(new AiRecommendation { UserId = userId, PayloadSha256 = "x", PromptVersion = "v1", TipsJson = "[]" });
+        db.CategoryBudgets.Add(new CategoryBudget { UserId = userId, Category = TransactionCategory.FoodAndDrink, MonthlyLimit = 100m });
         db.AdminAuditEntries.Add(new AdminAuditEntry { AdminId = adminId, TargetUserId = userId, Action = AdminAction.Deactivate });
         await db.SaveChangesAsync();
     }
