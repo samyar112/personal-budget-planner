@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://vaultpi.tail213cb5.ts.net/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
