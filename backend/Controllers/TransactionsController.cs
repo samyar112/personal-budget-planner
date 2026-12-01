@@ -121,11 +121,7 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
             return error!;
         }
 
-        var categories = await rows
-            .Where(TransactionCategory.IsSpending)
-            .GroupBy(transaction => transaction.Category ?? TransactionCategory.Other)
-            .Select(group => new CategorySpendingResponse(group.Key, -group.Sum(transaction => transaction.Amount)))
-            .ToListAsync(cancellationToken);
+        var categories = await LedgerQueries.SpendingByCategoryAsync(rows, cancellationToken);
 
         var ordered = categories.OrderByDescending(category => category.Amount).ToList();
         return Ok(new SpendingByCategoryResponse(ordered.Sum(category => category.Amount), ordered));
@@ -356,10 +352,7 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
             return (null, Unauthorized());
         }
 
-        var rows = db.Transactions
-            .AsNoTracking()
-            .Where(transaction => transaction.UserId == userId)
-            .Where(TransactionCategory.CountedInSummaries);
+        var rows = LedgerQueries.Counted(db, userId);
 
         if (accountId is { } account)
         {

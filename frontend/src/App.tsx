@@ -10,6 +10,7 @@ import AdminUsers from "./pages/AdminUsers";
 import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
 import Bills from "./pages/Bills";
+import Budgets from "./pages/Budgets";
 import Insights from "./pages/Insights";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
@@ -84,6 +85,7 @@ const App = () => {
             {/* Statements moved into Accounts; keep old links working. */}
             <Route path="/statements" element={<Navigate to="/accounts" replace />} />
             <Route path="/bills" element={<Bills />} />
+            <Route path="/budgets" element={<Budgets />} />
             <Route
               path="/spending"
               element={

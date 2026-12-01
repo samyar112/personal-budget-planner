@@ -19,6 +19,7 @@ public class AppDbContext : DbContext
     public DbSet<AiRecommendation> AiRecommendations => Set<AiRecommendation>();
     public DbSet<ErrorLogEntry> ErrorLogEntries => Set<ErrorLogEntry>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -219,6 +220,18 @@ public class AppDbContext : DbContext
             entity.HasOne(session => session.User)
                 .WithMany()
                 .HasForeignKey(session => session.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CategoryBudget>(entity =>
+        {
+            entity.Property(budget => budget.Category).HasMaxLength(100);
+            entity.Property(budget => budget.MonthlyLimit).HasPrecision(18, 2);
+            // One limit per category; PUT upserts on this pair.
+            entity.HasIndex(budget => new { budget.UserId, budget.Category }).IsUnique();
+            entity.HasOne(budget => budget.User)
+                .WithMany()
+                .HasForeignKey(budget => budget.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -1,0 +1,109 @@
+/* =========================
+   BUDGETS
+========================= */
+
+.budget-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-item {
+  padding: 12px 10px;
+  border-radius: 14px;
+  transition: background 0.15s ease;
+}
+
+.budget-item:hover {
+  background: var(--accent-subtle);
+}
+
+.budget-item__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.budget-item__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.budget-item__figures {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.budget-over {
+  color: var(--destructive);
+}
+
+.budget-bar {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.budget-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.3s ease;
+}
+
+.budget-bar__fill--over {
+  background: var(--destructive);
+}
+
+.budget-item__actions,
+.budget-item__edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.budget-item__percent {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-right: auto;
+}
+
+.budget-item__actions .btn-link {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.budget-amount {
+  max-width: 160px;
+}
+
+.budget-add {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.budget-add__fields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.budget-add__fields .form-select {
+  max-width: 240px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-bar__fill {
+    transition: none;
+  }
+}
