@@ -30,11 +30,29 @@ export default async function middleware(request: Request): Promise<Response> {
 
   const url = new URL(request.url);
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  return fetch(`${API_ORIGIN}${url.pathname}${url.search}`, {
+  const upstream = await fetch(`${API_ORIGIN}${url.pathname}${url.search}`, {
     method: request.method,
     headers,
     body: hasBody ? await request.arrayBuffer() : undefined,
     // Hand redirects back to the browser rather than following them on the edge.
     redirect: "manual",
+  });
+
+  // Rebuild the response rather than returning the fetch result. Vercel treats a middleware response
+  // carrying Location specially and dropped the body of a 201 Created (register answered with no JSON).
+  // Location only matters on a redirect; the frontend never reads it elsewhere.
+  const responseHeaders = new Headers(upstream.headers);
+  const isRedirect = upstream.status >= 300 && upstream.status < 400;
+  if (!isRedirect) {
+    responseHeaders.delete("location");
+  }
+  // fetch has already decoded the body, so the original encoding and length no longer describe it.
+  responseHeaders.delete("content-encoding");
+  responseHeaders.delete("content-length");
+  const noBody = request.method === "HEAD" || upstream.status === 204 || upstream.status === 304;
+  return new Response(noBody ? null : await upstream.arrayBuffer(), {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders,
   });
 }
