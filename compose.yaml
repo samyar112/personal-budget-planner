@@ -60,6 +60,8 @@ services:
     environment:
       ConnectionStrings__DefaultConnection: Host=postgres;Database=vaultbudget;Username=vaultbudget_app;Password=${VAULTBUDGET_APP_PASSWORD:?set in .env}
       AllowedHosts: ${API_ALLOWED_HOSTS:?set in .env}
+      # Shared with the Vercel /api middleware (EDGE_SECRET there); lets it name the real client IP.
+      Proxy__EdgeSecret: ${PROXY_EDGE_SECRET:?set in .env}
       Jwt__Key: ${JWT_KEY:?set in .env}
       Email__Provider: Smtp
       Email__FrontendBaseUrl: ${FRONTEND_BASE_URL:?set in .env}

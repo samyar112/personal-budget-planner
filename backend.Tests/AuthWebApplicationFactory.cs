@@ -528,6 +528,30 @@ public sealed class TrustedProxyWebApplicationFactory() : FixedPeerWebApplicatio
 /// <summary>A peer outside Proxy:KnownNetworks, like a client that reached the API directly.</summary>
 public sealed class UntrustedPeerWebApplicationFactory() : FixedPeerWebApplicationFactory("203.0.113.99");
 
+/// <summary>
+/// Requests arrive from the trusted Funnel peer and carry the Vercel edge's headers, like production
+/// traffic that came through the frontend's /api middleware.
+/// </summary>
+public sealed class EdgeProxyWebApplicationFactory() : FixedPeerWebApplicationFactory("10.1.2.3")
+{
+    public const string Secret = "test-edge-secret-0123456789abcdef0123";
+
+    protected override IReadOnlyDictionary<string, string?> ExtraConfig { get; } =
+        new Dictionary<string, string?>
+        {
+            ["AuthSecurity:LoginPermitLimit"] = "3",
+            ["Proxy:KnownNetworks:0"] = "10.0.0.0/8",
+            ["Proxy:EdgeSecret"] = Secret,
+        };
+}
+
+/// <summary>Factory with an edge secret too short to resist guessing, which must stop the app at startup.</summary>
+public sealed class ShortEdgeSecretWebApplicationFactory : AuthWebApplicationFactory
+{
+    protected override IReadOnlyDictionary<string, string?> ExtraConfig { get; } =
+        new Dictionary<string, string?> { ["Proxy:EdgeSecret"] = "too-short" };
+}
+
 /// <summary>Factory with a malformed proxy range, which must stop the app at startup.</summary>
 public sealed class BadProxyRangeWebApplicationFactory : AuthWebApplicationFactory
 {

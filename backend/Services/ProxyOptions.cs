@@ -21,4 +21,11 @@ public sealed class ProxyOptions
         "192.168.0.0/16",
         "fc00::/7",
     ];
+
+    /// <summary>
+    /// Shared secret the Vercel /api middleware sends with the client IP it saw. Behind that edge every
+    /// request comes from a Vercel address, so only a request carrying this secret may name its client.
+    /// Empty turns it off (local dev, tests); otherwise at least 32 characters.
+    /// </summary>
+    public string EdgeSecret { get; set; } = "";
 }
