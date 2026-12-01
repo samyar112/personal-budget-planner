@@ -6,13 +6,13 @@ repository is public.
 
 | # | Criterion | Status |
 |---|---|---|
-| 1 | `backend/Dockerfile` builds a linux/arm64 image of the API | Done (Mac, arm64) |
+| 1 | `backend/Dockerfile` builds a linux/arm64 image of the API | Done (Mac and Pi) |
 | 2 | `compose.yaml`: `api` + `postgres:18`, named volume, Postgres not exposed | Done |
 | 3 | Log rotation (`max-size`, `max-file`) on every service | Done |
-| 4 | Secrets only from a git-ignored `.env` on the Pi | Done locally; Pi pending |
-| 5 | EF migrations applied against the containerised database | Done locally; Pi pending |
-| 6 | Containers restart after a Pi reboot | Pi pending |
-| 7 | `GET /health` from the Pi; register + login round-trip | Pi pending |
+| 4 | Secrets only from a git-ignored `.env` on the Pi | Done |
+| 5 | EF migrations applied against the containerised database | Done |
+| 6 | Containers restart after a Pi reboot | Done |
+| 7 | `GET /health` from the Pi; register + login round-trip | `/health` done; round-trip moved to D3 (see step 6) |
 
 ## Layout
 
@@ -92,6 +92,11 @@ cd ~/vaultbudget && git switch <branch-or-main>
 
 ## 3. `.env` on the Pi
 
+**Done** (mode `600`, owner `devcraft`). Integration values (SMTP, Google,
+Plaid, Stripe, AI key) were piped from the dev config over SSH without being
+printed; database passwords, `JWT_KEY` and `PLAID_TOKEN_ENCRYPTION_KEY` were
+generated fresh on the Pi, so production shares no key with dev.
+
 ```bash
 cp .env.example .env && chmod 600 .env && nano .env
 openssl rand -base64 32   # POSTGRES_PASSWORD, PLAID_TOKEN_ENCRYPTION_KEY
@@ -104,6 +109,22 @@ string. A Gmail app password contains spaces: wrap it in single quotes.
 
 ## 4. Build and start
 
+**Done.** Native arm64 build on the Pi:
+
+```
+postgres  Up (healthy)
+migrate   Exited (0)       ... Done.
+api       Up
+__EFMigrationsHistory      24
+GET http://localhost:8080/health       {"status":"ok"} 200
+GET http://localhost:8080/api/auth/me  401
+ss -ltn                    127.0.0.1:8080 only (no 5432)
+restart policy             unless-stopped (api, postgres); docker.service enabled
+log driver                 local, max-size 10m, max-file 3
+```
+
+Every `.env` value of 8+ characters grepped against `docker compose logs`: 0 hits.
+
 The user is not in the `docker` group (D1), so Compose runs under `sudo`.
 
 ```bash
@@ -115,6 +136,9 @@ curl -s http://localhost:8080/health
 
 ## 5. Reboot test
 
+**Done.** After `systemctl reboot`: `postgres` (healthy) and `api` back up
+within seconds, `migrate` not re-run, `/health` 200.
+
 ```bash
 sudo reboot
 # reconnect
@@ -123,6 +147,13 @@ curl -s http://localhost:8080/health
 ```
 
 ## 6. Register + login round-trip
+
+**Partly run, then moved to D3.** Register returned 201 and both verification
+emails arrived over SMTP from the Pi, which proves the app role can write and
+mail goes out. Verify-email failed on a copy/paste problem with the link
+(see Problems), and the test account was deleted so production starts empty.
+D3 already requires "Register → login → dashboard verified end to end in
+production", which covers this through the real frontend.
 
 Through an SSH tunnel from the Mac, so the API stays on the Pi's loopback:
 
@@ -138,6 +169,10 @@ ssh -L 8080:localhost:8080 devcraft@vaultpi
 | `curl http://127.0.0.1:8080/health` returned 400 "Invalid Hostname" | Working as designed: production host filtering. Use `localhost`, or add the host to `API_ALLOWED_HOSTS` |
 | `AccountPurgeWorker` threw `API key cannot be the empty string` with Stripe blank | Pre-existing: billing validation allows "unconfigured", but the purge job always builds a `StripeClient`. Stripe vars made required in compose; code fix is a separate issue |
 | `appsettings.json` CORS array has two localhost entries; env vars override by index | Set `Cors__AllowedOrigins__0` and `__1` to the frontend URL. Reviewed properly in D3 |
+| First test verify-email returned 400 `invalid` | Token on the Pi was unused and unexpired; the pasted link was an older dev email or a wrapped link (72 chars, not 43). Test script now extracts exactly `token=<43 chars>` |
+| `migrate` logs one `fail:` on first run | EF probing `__EFMigrationsHistory` before it exists; expected on an empty database |
+| `libgssapi_krb5.so.2: cannot open shared object file` in API logs | Npgsql probing for Kerberos; falls back to password auth. Harmless |
+| DataProtection keys "not persisted outside the container" warning | Harmless: no code uses DataProtection (JWTs use `Jwt:Key`, Plaid tokens use their own AES key) |
 | Stale Azure-era `backend/Dockerfile` ran as root with no migration path | Rewritten: non-root, `final` + `migrate` targets |
 
 ## Decisions an interviewer would push on
