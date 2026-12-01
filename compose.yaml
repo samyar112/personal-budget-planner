@@ -1,0 +1,92 @@
+# VaultBudget AI on the Pi: Postgres + one-shot migrations + API.
+# Secrets come from ./.env (git-ignored, copied from .env.example). Each service gets only the
+# variables it needs; nothing uses env_file, so the API never sees the superuser or owner password.
+#
+#   docker compose up -d --build     # build, migrate, start
+#   docker compose run --rm migrate  # re-run migrations after a schema change
+
+name: vaultbudget
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: vaultbudget
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      VAULTBUDGET_OWNER_PASSWORD: ${VAULTBUDGET_OWNER_PASSWORD:?set in .env}
+      VAULTBUDGET_APP_PASSWORD: ${VAULTBUDGET_APP_PASSWORD:?set in .env}
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker; mount the parent.
+      - pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    # No ports: reachable only on the Compose network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vaultbudget"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  migrate:
+    build:
+      context: ./backend
+      target: migrate
+    image: vaultbudget-migrate
+    restart: "no"
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Database=vaultbudget;Username=vaultbudget_owner;Password=${VAULTBUDGET_OWNER_PASSWORD:?set in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    build:
+      context: ./backend
+      target: final
+    image: vaultbudget-api
+    restart: unless-stopped
+    ports:
+      # Loopback only. Docker's port publishing bypasses ufw; Funnel (D5) proxies from localhost.
+      - "127.0.0.1:8080:8080"
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Database=vaultbudget;Username=vaultbudget_app;Password=${VAULTBUDGET_APP_PASSWORD:?set in .env}
+      AllowedHosts: ${API_ALLOWED_HOSTS:?set in .env}
+      Jwt__Key: ${JWT_KEY:?set in .env}
+      Email__Provider: Smtp
+      Email__FrontendBaseUrl: ${FRONTEND_BASE_URL:?set in .env}
+      Email__FromAddress: ${SMTP_FROM_ADDRESS:?set in .env}
+      Email__Smtp__Host: ${SMTP_HOST:?set in .env}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Username: ${SMTP_USERNAME:?set in .env}
+      Email__Smtp__Password: ${SMTP_PASSWORD:?set in .env}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:?set in .env}
+      Plaid__ClientId: ${PLAID_CLIENT_ID:?set in .env}
+      Plaid__Secret: ${PLAID_SECRET:?set in .env}
+      Plaid__Environment: ${PLAID_ENVIRONMENT:-sandbox}
+      Plaid__TokenEncryptionKey: ${PLAID_TOKEN_ENCRYPTION_KEY:?set in .env}
+      Stripe__SecretKey: ${STRIPE_SECRET_KEY:?set in .env}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:?set in .env}
+      Stripe__PriceId: ${STRIPE_PRICE_ID:?set in .env}
+      Stripe__FrontendBaseUrl: ${FRONTEND_BASE_URL:?set in .env}
+      AiAdvisor__ApiKey: ${AI_ADVISOR_API_KEY:-}
+      Admin__Email: ${ADMIN_EMAIL:-}
+      # appsettings.json lists two localhost origins; env vars override by index, so both are replaced.
+      # CORS is reviewed properly in D3.
+      Cors__AllowedOrigins__0: ${FRONTEND_BASE_URL:?set in .env}
+      Cors__AllowedOrigins__1: ${FRONTEND_BASE_URL:?set in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    logging: *logging
+
+volumes:
+  pgdata:
