@@ -10,7 +10,10 @@ import {
 type LoginCodeStepProps = {
   email: string;
   challenge: LoginChallenge;
-  onVerified: (result: LoginResult) => void;
+  /** Awaited, so the step stays busy until the session has loaded and the page has moved on. */
+  onVerified: (result: LoginResult) => Promise<void>;
+  /** Lets the dialog lock itself while a code is being checked. */
+  onSubmittingChange: (submitting: boolean) => void;
   /** Back to the password form, e.g. when the challenge is spent or expired. */
   onCancel: () => void;
 };
@@ -23,7 +26,7 @@ function cooldownLeft(resendAvailableAt: string): number {
 }
 
 /** Second step of login: enter the 6-digit code from the email, or ask for a new one. */
-const LoginCodeStep = ({ email, challenge, onVerified, onCancel }: LoginCodeStepProps) => {
+const LoginCodeStep = ({ email, challenge, onVerified, onSubmittingChange, onCancel }: LoginCodeStepProps) => {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -41,6 +44,13 @@ const LoginCodeStep = ({ email, challenge, onVerified, onCancel }: LoginCodeStep
     return () => window.clearInterval(timer);
   }, [resendAvailableAt]);
 
+  useEffect(() => {
+    onSubmittingChange(submitting);
+  }, [submitting, onSubmittingChange]);
+
+  // Unmounting mid-request must not leave the dialog locked.
+  useEffect(() => () => onSubmittingChange(false), [onSubmittingChange]);
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting) return;
@@ -53,7 +63,7 @@ const LoginCodeStep = ({ email, challenge, onVerified, onCancel }: LoginCodeStep
     setError("");
     setInfo("");
     try {
-      onVerified(await verifyLoginCode(challenge.challengeId, code));
+      await onVerified(await verifyLoginCode(challenge.challengeId, code));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setCode("");
