@@ -64,7 +64,14 @@ Set by Imager at flash time; confirmed on the running system:
 $ sudo sshd -T | grep -E 'passwordauthentication|pubkeyauthentication'
 pubkeyauthentication yes
 passwordauthentication no
+
+$ sudo sshd -T | grep -E "^(kbdinteractiveauthentication|permitrootlogin)"
+permitrootlogin without-password
+kbdinteractiveauthentication no
 ```
+
+Keyboard-interactive (a second password-style path) is also off, and root can
+log in only with a key — and root has no authorized key.
 
 Login with `ssh devcraft@vaultpi.local` succeeded without a password prompt.
 
