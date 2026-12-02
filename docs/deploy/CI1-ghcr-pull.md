@@ -5,11 +5,11 @@ repository is public.
 
 | # | Criterion | Status |
 |---|---|---|
-| 1 | `.github/workflows/ci.yml` runs build + test on push/PR to `main` | Pending first run |
-| 2 | Separate job builds linux/arm64 images, pushes to GHCR on merge | Pending first run |
-| 3 | Pi pulls new images and applies EF migrations | Pending Pi install |
+| 1 | `.github/workflows/ci.yml` runs build + test on push/PR to `main` | Done |
+| 2 | Separate job builds linux/arm64 images, pushes to GHCR on merge | Done |
+| 3 | Pi pulls new images and applies EF migrations | Done (pull on the Pi) |
 | 4 | Credentials only as Actions secrets, never committed or echoed | Done (no new secrets) |
-| 5 | Workflow verified green end to end | Pending |
+| 5 | Workflow verified green end to end | Done |
 
 ## Decision: pull on the Pi
 
@@ -37,10 +37,10 @@ every secret arrives at runtime from the Pi's `.env` (see D2).
 
 ## One-time setup
 
-1. **Make both packages public** after the first successful `image` run:
-   GitHub → profile → Packages → `vaultbudget-api` → Package settings →
-   Change visibility → Public. Repeat for `vaultbudget-migrate`. GHCR creates
-   packages private by default; public lets the Pi pull without a token.
+1. **Check both packages are public** after the first `image` run. Here they
+   were public automatically (packages pushed by a public repo's workflow
+   inherit its visibility). If not: GitHub → profile → Packages → package
+   settings → Change visibility → Public. Public lets the Pi pull without a token.
 2. **On the Pi**, update the checkout and install the timer:
 
 ```bash
@@ -69,5 +69,30 @@ a schema change that is not backward-compatible needs a forward fix.
 
 ## Evidence
 
-_To fill after the first run: Actions run link, packages listed, Pi journal
-output, `/health` via the Funnel host._
+Verified 2026-12-02.
+
+**GitHub Actions**: PR run 46992934131 (`test` green, `image` skipped as
+intended). Push to `main` run 46993375638:
+
+```
+test:  success  23:18:28 → 23:19:35 UTC   Passed: 528, Failed: 0
+image: success  23:19:40 → 23:22:28 UTC   native arm64, both targets
+ghcr.io/samyar112/vaultbudget-api:main    Platform: linux/arm64
+anonymous manifest GET, api and migrate   200 (public, no token)
+```
+
+**Pi, first run** (`systemctl start vaultbudget-pull.service`):
+
+```
+Image ghcr.io/samyar112/vaultbudget-api:main Pulled
+Image ghcr.io/samyar112/vaultbudget-migrate:main Pulled
+new image(s); migrating and restarting the api
+Container vaultbudget-migrate-1 Exited     No migrations were applied. ... up to date.
+Container vaultbudget-api-1 Started
+```
+
+**Pi, later runs**: two more runs (one by hand, one when the timer was
+enabled) finished in about 2 s each with no redeploy, because the images had not changed.
+`docker compose ps`: `api  ghcr.io/samyar112/vaultbudget-api:main  Up`.
+
+**Through Vercel → Funnel → API**: `GET /api/auth/me` 401 (reachable, unauthenticated).
