@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BrandName from "../BrandName";
 import { useAuth } from "../../auth/authContext";
+import { listenForEmailVerified } from "../../auth/emailVerifiedChannel";
 import GoogleSignInButton from "../GoogleSignInButton";
 import LoginCodeStep from "../LoginCodeStep";
 import { ApiError, googleSignIn, loginUser, registerUser, type LoginChallenge } from "../../api/auth";
@@ -97,6 +98,8 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onBusyCha
   const [passwordSubmitted, setPasswordSubmitted] = useState(false);
   const [error, setError] = useState<string>("");
   const [successMessage, setSuccessMessage] = useState<string>("");
+  /** True after signup, until the verify link is opened in another tab of this browser. */
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(emptyFieldErrors);
   const isLoginCoolingDown =
     isLogin && cooldownUntil !== null && Date.now() < cooldownUntil;
@@ -107,6 +110,15 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onBusyCha
       : loading || googleLoading || codeSubmitting
         ? "Signing you in..."
         : null;
+
+  useEffect(() => {
+    if (!awaitingVerification) return;
+    return listenForEmailVerified(() => {
+      setAwaitingVerification(false);
+      setError("");
+      setSuccessMessage("Email verified. Log in to continue.");
+    });
+  }, [awaitingVerification]);
 
   useEffect(() => {
     onBusyChange(busyMessage);
@@ -133,6 +145,7 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onBusyCha
     setError("");
     if (!options?.preserveSuccess) {
       setSuccessMessage("");
+      setAwaitingVerification(false);
     }
     clearFieldErrors();
   };
@@ -251,6 +264,8 @@ const AuthCard = ({ initialMode, notice, cooldownUntil, onRateLimited, onBusyCha
         });
 
         switchAuthMode(true, { preserveSuccess: true });
+        setForm((prev) => ({ ...prev, email: registeredEmail }));
+        setAwaitingVerification(true);
         setSuccessMessage(
           `Check ${registeredEmail}. If this is a new account, open the verification link we sent, then log in. If you already have one, the email explains how to get back in.`,
         );
