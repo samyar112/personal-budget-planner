@@ -10,7 +10,8 @@ namespace backend.Controllers;
 
 /// <summary>
 /// Where the daily blog pipeline drops its draft options. No session: the <c>X-Blog-Ingest-Key</c> header, checked
-/// by <see cref="BlogIngestKeyFilter"/>, is the authentication, and this is the only thing it opens. Kept apart from
+/// by <see cref="BlogIngestKeyFilter"/>, is the authentication, and this controller is all it opens: posting drafts
+/// and reading the list of used topics. Kept apart from
 /// <see cref="AdminBlogController"/> so the key can never reach an admin action by sharing its controller.
 /// </summary>
 [ApiController]
@@ -19,6 +20,27 @@ namespace backend.Controllers;
 [TypeFilter<BlogIngestKeyFilter>]
 public sealed class BlogDraftIngestController(AppDbContext db) : ControllerBase
 {
+    /// <summary>
+    /// Every post's slug, title and status, so the pipeline can avoid topics already published, drafted or rejected.
+    /// Same key rules as the POST: 404 when no key is configured, 401 for a missing or wrong key.
+    /// </summary>
+    [HttpGet("topics")]
+    [ProducesResponseType<BlogTopicListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BlogTopicListResponse>> Topics(CancellationToken cancellationToken)
+    {
+        var posts = await db.BlogPosts
+            .AsNoTracking()
+            .OrderByDescending(post => post.CreatedAt)
+            .ThenBy(post => post.Id)
+            .Select(post => new { post.Slug, post.Title, post.Status })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new BlogTopicListResponse(
+            posts.Select(post => new BlogTopicDto(post.Slug, post.Title, post.Status.ToString())).ToList()));
+    }
+
     /// <summary>
     /// Saves 3–5 drafts as one batch, all or none. 404 when no key is configured, 401 for a missing or wrong key,
     /// 400 when any draft breaks a rule (including a slug already used by any post).

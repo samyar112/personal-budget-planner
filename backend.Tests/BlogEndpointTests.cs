@@ -31,6 +31,8 @@ namespace backend.Tests;
  * 17. An admin lists published posts only, newest first.
  * 18. Unpublishing takes a live post off the public site and keeps it as rejected, so its slug stays reserved.
  * 19. Unpublishing a post that is not live is 409; an unknown id is 404.
+ * 20. With the key, topics lists every post in every status (slug, title, status), with no body or notes.
+ * 21. Topics is 401 without the key or with a wrong one, and 404 when no key is configured.
  */
 public sealed class BlogEndpointTests : IClassFixture<BlogWebApplicationFactory>
 {
@@ -347,6 +349,51 @@ public sealed class BlogEndpointTests : IClassFixture<BlogWebApplicationFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/admin/blog/{draft.Id}/unpublish", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/admin/blog/{Guid.NewGuid()}/unpublish", null)).StatusCode);
         Assert.Equal(BlogPostStatus.Draft, (await PostsAsync(_factory, [draft.Id])).Single().Status);
+    }
+
+    [Fact]
+    public async Task Topics_WithKey_ListsEveryStatus_WithoutBodies()
+    {
+        var draft = await SeedPostAsync(_factory, BlogPostStatus.Draft, Guid.NewGuid());
+        var live = await SeedPostAsync(_factory, BlogPostStatus.Published, Guid.NewGuid(), publishedAt: DateTime.UtcNow);
+        var rejected = await SeedPostAsync(_factory, BlogPostStatus.Rejected, Guid.NewGuid());
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add(BlogIngestKeyFilter.KeyHeader, BlogWebApplicationFactory.IngestKey);
+
+        var response = await client.GetAsync("/api/admin/blog/drafts/topics");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("bodyMarkdown", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reviewNotes", json, StringComparison.OrdinalIgnoreCase);
+        var topics = (await response.Content.ReadFromJsonAsync<BlogTopicListResponse>())!.Items;
+        Assert.Contains(topics, topic => topic.Slug == draft.Slug && topic.Status == "Draft" && topic.Title == draft.Title);
+        Assert.Contains(topics, topic => topic.Slug == live.Slug && topic.Status == "Published");
+        Assert.Contains(topics, topic => topic.Slug == rejected.Slug && topic.Status == "Rejected");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong-key-wrong-key-wrong-key-wrong-key")]
+    public async Task Topics_WithoutTheRightKey_ReturnsUnauthorized(string? key)
+    {
+        var client = _factory.CreateClient();
+        if (key is not null)
+        {
+            client.DefaultRequestHeaders.Add(BlogIngestKeyFilter.KeyHeader, key);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/blog/drafts/topics")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Topics_WithNoKeyConfigured_ReturnsNotFound()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(BlogIngestKeyFilter.KeyHeader, BlogWebApplicationFactory.IngestKey);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/admin/blog/drafts/topics")).StatusCode);
     }
 
     // --- helpers ---
