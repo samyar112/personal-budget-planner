@@ -54,6 +54,32 @@ public sealed class AdminBlogController(AppDbContext db) : ControllerBase
         return Ok(new AdminBlogDraftListResponse(items, page, pageSize, total));
     }
 
+    /// <summary>Live posts, newest first, so a bad one can be found and taken down.</summary>
+    [HttpGet("published")]
+    [ProducesResponseType<AdminPublishedPostListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminPublishedPostListResponse>> ListPublished(
+        CancellationToken cancellationToken,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 30)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        var query = db.BlogPosts.AsNoTracking().Where(post => post.Status == BlogPostStatus.Published);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(post => post.PublishedAt)
+            .ThenBy(post => post.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(post => new AdminPublishedPostDto(post.Id, post.Slug, post.Title, post.PublishedAt!.Value))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new AdminPublishedPostListResponse(items, page, pageSize, total));
+    }
+
     /// <summary>
     /// Puts a draft live and rejects the other drafts in its batch. 409 if it is not a draft, or if another post
     /// from the same batch is already live: one post per batch.
@@ -114,6 +140,34 @@ public sealed class AdminBlogController(AppDbContext db) : ControllerBase
         if (post.Status != BlogPostStatus.Draft)
         {
             return Conflict(new { message = "Only a draft can be rejected." });
+        }
+
+        post.Status = BlogPostStatus.Rejected;
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Takes a live post down. It becomes Rejected, not Draft: the slug stays reserved, so an old link never
+    /// shows a different post, and the pipeline sees the topic as used. 409 if the post is not live.
+    /// </summary>
+    [HttpPost("{id:guid}/unpublish")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Unpublish(Guid id, CancellationToken cancellationToken)
+    {
+        var post = await db.BlogPosts.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (post is null)
+        {
+            return NotFound();
+        }
+
+        if (post.Status != BlogPostStatus.Published)
+        {
+            return Conflict(new { message = "Only a published post can be unpublished." });
         }
 
         post.Status = BlogPostStatus.Rejected;

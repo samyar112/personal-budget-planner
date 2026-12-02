@@ -54,6 +54,12 @@ const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => 
               </Link>
             </li>
             <li className="nav-item">
+              {/* Passes the route state on, so a signed-in reader keeps Back to app pointing where they came from. */}
+              <Link className="nav-link text-nav" to="/blog" state={state} onClick={scrollToTop}>
+                Blog
+              </Link>
+            </li>
+            <li className="nav-item">
               <SectionLink id="support" className="nav-link text-nav">
                 Support
               </SectionLink>

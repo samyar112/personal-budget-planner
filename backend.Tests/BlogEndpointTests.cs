@@ -20,14 +20,17 @@ namespace backend.Tests;
  * 6. Fewer than 3 drafts is 400 and saves nothing.
  * 7. One bad draft (http source) rejects the whole batch: 400 and nothing saved.
  * 8. A slug already used by any post, even a rejected one, is 400; so are two drafts sharing a slug.
- * 9. The ingest key opens nothing else: listing, publishing and rejecting with it are 401, and the draft is untouched.
- * 10. A regular user gets 403 from every admin blog action, and the draft is untouched.
+ * 9. The ingest key opens nothing else: every admin blog action is 401 with it, and nothing changes.
+ * 10. A regular user gets 403 from every admin blog action, and nothing changes.
  * 11. An admin lists drafts with bodies and reviewer notes; published and rejected posts are not listed.
  * 12. Publishing makes the post public, rejects the rest of its batch, and leaves other batches alone.
  * 13. Publishing a post that is not a draft, or when its batch already has a published post, is 409.
  * 14. Rejecting one draft leaves the rest of its batch as drafts; rejecting a non-draft is 409.
  * 15. Publishing or rejecting an unknown id is 404.
  * 16. A key shorter than 32 characters stops the app at startup.
+ * 17. An admin lists published posts only, newest first.
+ * 18. Unpublishing takes a live post off the public site and keeps it as rejected, so its slug stays reserved.
+ * 19. Unpublishing a post that is not live is 409; an unknown id is 404.
  */
 public sealed class BlogEndpointTests : IClassFixture<BlogWebApplicationFactory>
 {
@@ -180,25 +183,33 @@ public sealed class BlogEndpointTests : IClassFixture<BlogWebApplicationFactory>
     public async Task IngestKey_OpensNoAdminAction()
     {
         var draft = await SeedPostAsync(_factory, BlogPostStatus.Draft, Guid.NewGuid());
+        var live = await SeedPostAsync(_factory, BlogPostStatus.Published, Guid.NewGuid(), publishedAt: DateTime.UtcNow);
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Add(BlogIngestKeyFilter.KeyHeader, BlogWebApplicationFactory.IngestKey);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/blog/drafts")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync($"/api/admin/blog/{draft.Id}/publish", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync($"/api/admin/blog/{draft.Id}/reject", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/blog/published")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync($"/api/admin/blog/{live.Id}/unpublish", null)).StatusCode);
         Assert.Equal(BlogPostStatus.Draft, (await PostsAsync(_factory, [draft.Id])).Single().Status);
+        Assert.Equal(BlogPostStatus.Published, (await PostsAsync(_factory, [live.Id])).Single().Status);
     }
 
     [Fact]
     public async Task AdminActions_ForRegularUser_ReturnForbiddenAndChangeNothing()
     {
         var draft = await SeedPostAsync(_factory, BlogPostStatus.Draft, Guid.NewGuid());
+        var live = await SeedPostAsync(_factory, BlogPostStatus.Published, Guid.NewGuid(), publishedAt: DateTime.UtcNow);
         var client = await SignedInAsync(_factory, await SeedUserAsync(_factory, UserRole.User));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/blog/drafts")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"/api/admin/blog/{draft.Id}/publish", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"/api/admin/blog/{draft.Id}/reject", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/blog/published")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"/api/admin/blog/{live.Id}/unpublish", null)).StatusCode);
         Assert.Equal(BlogPostStatus.Draft, (await PostsAsync(_factory, [draft.Id])).Single().Status);
+        Assert.Equal(BlogPostStatus.Published, (await PostsAsync(_factory, [live.Id])).Single().Status);
     }
 
     [Fact]
@@ -288,6 +299,54 @@ public sealed class BlogEndpointTests : IClassFixture<BlogWebApplicationFactory>
         await using var factory = new ShortKeyBlogWebApplicationFactory();
 
         Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public async Task ListPublished_ForAdmin_ShowsLivePostsOnly_NewestFirst()
+    {
+        var batch = Guid.NewGuid();
+        var older = await SeedPostAsync(_factory, BlogPostStatus.Published, Guid.NewGuid(), publishedAt: DateTime.UtcNow.AddDays(-3));
+        var newer = await SeedPostAsync(_factory, BlogPostStatus.Published, batch, publishedAt: DateTime.UtcNow.AddDays(-1));
+        var draft = await SeedPostAsync(_factory, BlogPostStatus.Draft, batch);
+        var rejected = await SeedPostAsync(_factory, BlogPostStatus.Rejected, batch);
+        var client = await SignedInAsync(_factory, await SeedUserAsync(_factory, UserRole.Admin));
+
+        var response = await client.GetAsync("/api/admin/blog/published?pageSize=100");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var ids = (await response.Content.ReadFromJsonAsync<AdminPublishedPostListResponse>())!.Items
+            .Select(item => item.Id).ToList();
+        Assert.True(ids.IndexOf(newer.Id) >= 0 && ids.IndexOf(newer.Id) < ids.IndexOf(older.Id));
+        Assert.DoesNotContain(draft.Id, ids);
+        Assert.DoesNotContain(rejected.Id, ids);
+    }
+
+    [Fact]
+    public async Task Unpublish_TakesPostOffline_AndKeepsItsSlugReserved()
+    {
+        var live = await SeedPostAsync(_factory, BlogPostStatus.Published, Guid.NewGuid(), publishedAt: DateTime.UtcNow);
+        var client = await SignedInAsync(_factory, await SeedUserAsync(_factory, UserRole.Admin));
+
+        var response = await client.PostAsync($"/api/admin/blog/{live.Id}/unpublish", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(BlogPostStatus.Rejected, (await PostsAsync(_factory, [live.Id])).Single().Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _factory.CreateClient().GetAsync($"/api/blog/{live.Slug}")).StatusCode);
+
+        var reuse = ValidRequest().Drafts.ToList();
+        reuse[0] = reuse[0] with { Slug = live.Slug };
+        Assert.Equal(HttpStatusCode.BadRequest, (await IngestAsync(new CreateBlogDraftsRequest(reuse))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Unpublish_NotLiveOrUnknown_IsRefused()
+    {
+        var draft = await SeedPostAsync(_factory, BlogPostStatus.Draft, Guid.NewGuid());
+        var client = await SignedInAsync(_factory, await SeedUserAsync(_factory, UserRole.Admin));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/admin/blog/{draft.Id}/unpublish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/admin/blog/{Guid.NewGuid()}/unpublish", null)).StatusCode);
+        Assert.Equal(BlogPostStatus.Draft, (await PostsAsync(_factory, [draft.Id])).Single().Status);
     }
 
     // --- helpers ---

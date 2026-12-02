@@ -55,3 +55,13 @@ public sealed record AdminBlogDraftListResponse(
     int Page,
     int PageSize,
     int Total);
+
+/// <summary>A live post in the admin's list, enough to recognise it and take it down.</summary>
+public sealed record AdminPublishedPostDto(Guid Id, string Slug, string Title, DateTime PublishedAt);
+
+/// <summary>Live posts, newest first.</summary>
+public sealed record AdminPublishedPostListResponse(
+    IReadOnlyList<AdminPublishedPostDto> Items,
+    int Page,
+    int PageSize,
+    int Total);
