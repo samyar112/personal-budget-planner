@@ -64,6 +64,7 @@ builder.Services.AddAiAdvisor(builder.Configuration);
 builder.Services.AddGoogleSignIn(builder.Configuration);
 builder.Services.AddBilling(builder.Configuration);
 builder.Services.AddAccountDeletion(builder.Configuration);
+builder.Services.AddBlog(builder.Configuration);
 
 builder.Services
     .AddOptions<JwtOptions>()

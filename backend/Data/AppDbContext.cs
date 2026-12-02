@@ -1,3 +1,4 @@
+using backend.Services;
 using backend.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<ErrorLogEntry> ErrorLogEntries => Set<ErrorLogEntry>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
+    public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -233,6 +235,26 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(budget => budget.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BlogPost>(entity =>
+        {
+            entity.Property(post => post.Slug).HasMaxLength(BlogValidation.MaxSlugLength);
+            entity.Property(post => post.Title).HasMaxLength(BlogValidation.MaxTitleLength);
+            entity.Property(post => post.Summary).HasMaxLength(BlogValidation.MaxSummaryLength);
+            entity.Property(post => post.ReviewNotes).HasMaxLength(BlogValidation.MaxReviewNotesLength);
+            entity.Property(post => post.Status).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(post => post.Slug).IsUnique();
+            // Public list: published, newest first. Admin list: drafts. Publish: the rest of a batch.
+            entity.HasIndex(post => new { post.Status, post.PublishedAt });
+            entity.HasIndex(post => post.BatchId);
+            // A post's sources are read and written only with the post, so they live in one jsonb column.
+            entity.OwnsMany(post => post.Sources, sources =>
+            {
+                sources.ToJson();
+                sources.Property(source => source.Title).HasMaxLength(BlogValidation.MaxSourceTitleLength);
+                sources.Property(source => source.Url).HasMaxLength(BlogValidation.MaxSourceUrlLength);
+            });
         });
     }
 }
