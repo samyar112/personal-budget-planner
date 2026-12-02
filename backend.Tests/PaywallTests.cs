@@ -137,6 +137,9 @@ public sealed class PaywallTests : IClassFixture<AuthWebApplicationFactory>
             .Concat(["Billing.Checkout", "Billing.Portal", "Billing.Webhook", "Plaid.ListItems", "Plaid.Unlink"])
             .Concat(["Account.ConfirmDeletion", "Account.RequestDeletionCode", "Account.Restore"])
             .Concat(["Admin.Activate", "Admin.Deactivate", "Admin.ListErrors", "Admin.ListSessions", "Admin.ListUsers"])
+            // Public blog, the admin's draft picker, and the pipeline's key-only draft ingest.
+            .Concat(["Blog.Get", "Blog.List", "AdminBlog.ListDrafts", "AdminBlog.Publish", "AdminBlog.Reject"])
+            .Concat(["BlogDraftIngest.Create"])
             .Order()
             .ToList();
 

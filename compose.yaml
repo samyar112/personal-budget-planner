@@ -81,6 +81,7 @@ services:
       Stripe__FrontendBaseUrl: ${FRONTEND_BASE_URL:?set in .env}
       AiAdvisor__ApiKey: ${AI_ADVISOR_API_KEY:-}
       Admin__Email: ${ADMIN_EMAIL:-}
+      BlogIngest__ApiKey: ${BLOG_INGEST_API_KEY:-}
       # appsettings.json lists two localhost origins; env vars override by index, so both are replaced.
       # Only the Vercel origin is allowed. The browser reaches the API same-origin through the Vercel
       # middleware, so CORS only governs other origins; see docs/deploy/D3-vercel-cors-cookies.md.
