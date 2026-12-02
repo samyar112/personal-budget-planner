@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, refreshSession, resendVerification, verifyEmail } from "../api/auth";
+import { announceEmailVerified } from "../auth/emailVerifiedChannel";
 import AmbientBackground from "../components/AmbientBackground";
 import BrandName from "../components/BrandName";
 import { useUrlToken } from "../components/useUrlToken";
 
 type Status =
   | { kind: "verifying" }
-  | { kind: "verified" }
+  /** handedBack: the signup tab in this browser answered, so the user can go back to it. */
+  | { kind: "verified"; handedBack: boolean }
   | { kind: "failed"; message: string; expired: boolean };
 
 /**
@@ -37,7 +39,8 @@ const VerifyEmail = () => {
         await verifyEmail(token);
         // Already signed in on this browser? Pick up the verified claim now.
         await refreshSession().catch(() => false);
-        setStatus({ kind: "verified" });
+        const handedBack = await announceEmailVerified();
+        setStatus({ kind: "verified", handedBack });
       } catch (err) {
         const apiError = err instanceof ApiError ? err : null;
         setStatus({
@@ -89,10 +92,18 @@ const VerifyEmail = () => {
           {status.kind === "verified" && (
             <>
               <h1 className="h4 text-headline">Email verified</h1>
-              <p className="text-body-brand">Your account is ready.</p>
-              <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
-                Continue to log in
-              </Link>
+              {status.handedBack ? (
+                <p className="text-body-brand mb-0">
+                  You can close this tab and go back to your other tab to log in.
+                </p>
+              ) : (
+                <>
+                  <p className="text-body-brand">Your account is ready.</p>
+                  <Link className="btn btn-primary text-nav" to="/" state={{ auth: "login" }}>
+                    Continue to log in
+                  </Link>
+                </>
+              )}
             </>
           )}
 
