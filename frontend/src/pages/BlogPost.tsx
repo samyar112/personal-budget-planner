@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/auth";
 import { fetchBlogPost, type BlogPost as Post } from "../api/blog";
 import { BRAND_NAME } from "../components/BrandName";
 import MarkdownView from "../components/MarkdownView";
-import PublicShell from "../components/landing/PublicShell";
 import { formatPostDate } from "./blogFormat";
 import "./Blog.css";
 
@@ -13,7 +12,6 @@ type Loaded = { slug: string; post: Post | null; error: string };
 /** One published post with its sources. Drafts and taken-down posts read as "not available", like an unknown slug. */
 const BlogPost = () => {
   const { slug = "" } = useParams();
-  const location = useLocation();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const current = loaded?.slug === slug ? loaded : null;
 
@@ -34,13 +32,13 @@ const BlogPost = () => {
   }, [slug]);
 
   const back = (
-    <Link to="/blog" state={location.state} className="blog-post__back">
+    <Link to="/blog" className="blog-post__back">
       ← All posts
     </Link>
   );
 
   return (
-    <PublicShell>
+    <>
       <div className="container blog-post">
         {back}
         {!current ? (
@@ -92,7 +90,7 @@ const BlogPost = () => {
           </article>
         )}
       </div>
-    </PublicShell>
+    </>
   );
 };
 

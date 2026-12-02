@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api/auth";
 import { fetchBlogPosts, type BlogPostList } from "../api/blog";
-import PublicShell from "../components/landing/PublicShell";
 import { formatPostDate } from "./blogFormat";
 import "./Blog.css";
 
 const PAGE_SIZE = 12;
 
-/** Public list of published posts. Signed-in readers arrive from the sidebar; their way back rides in the route state. */
+/** Public list of published posts. BlogLayout supplies the shell: the app sidebar when signed in, the public one otherwise. */
 const Blog = () => {
-  const location = useLocation();
   const [page, setPage] = useState(1);
   const [list, setList] = useState<BlogPostList | null>(null);
   const [error, setError] = useState("");
@@ -39,7 +37,7 @@ const Blog = () => {
   const totalPages = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
 
   return (
-    <PublicShell>
+    <>
       <section className="blog-hero">
         <div className="container text-center">
           <span className="landing-eyebrow mb-2">Blog</span>
@@ -72,7 +70,7 @@ const Blog = () => {
                 </time>
                 <h2 className="blog-card__title">
                   {/* Keeps the signed-in reader's way back to the app. */}
-                  <Link to={`/blog/${post.slug}`} state={location.state} className="stretched-link">
+                  <Link to={`/blog/${post.slug}`} className="stretched-link">
                     {post.title}
                   </Link>
                 </h2>
@@ -106,7 +104,7 @@ const Blog = () => {
           </div>
         )}
       </section>
-    </PublicShell>
+    </>
   );
 };
 

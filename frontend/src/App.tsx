@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/authContext";
 import Landing from "./pages/Landing";
 import Home from "./pages/Home";
@@ -19,6 +19,7 @@ import Settings from "./pages/Settings";
 import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ScrollToTop from "./components/ScrollToTop";
+import PublicShell from "./components/landing/PublicShell";
 
 // Recharts is most of the bundle and only this page uses it, so it loads when the page is opened.
 const Spending = lazy(() => import("./pages/Spending"));
@@ -72,6 +73,31 @@ const RequireAuth = ({ children, adminOnly = false }: { children: ReactNode; adm
   }
 
   return <Fragment key={state.me.id}>{children}</Fragment>;
+};
+
+/**
+ * The blog is public, so this never redirects: a signed-in reader gets it inside the app sidebar, anyone else
+ * the public header and footer. One URL either way, so a shared link works for both. Waits for the session
+ * check so a signed-in reader doesn't see the public shell flash first.
+ */
+const BlogLayout = () => {
+  const { state } = useAuth();
+
+  if (state.status === "loading") return pageFallback;
+
+  if (state.status === "signedIn") {
+    return (
+      <Fragment key={state.me.id}>
+        <AppLayout />
+      </Fragment>
+    );
+  }
+
+  return (
+    <PublicShell>
+      <Outlet />
+    </PublicShell>
+  );
 };
 
 const App = () => {
@@ -133,8 +159,10 @@ const App = () => {
             />
           </Route>
           <Route path="/pricing" element={<Pricing />} />
-          <Route path="/blog" element={<Suspense fallback={pageFallback}><Blog /></Suspense>} />
-          <Route path="/blog/:slug" element={<Suspense fallback={pageFallback}><BlogPost /></Suspense>} />
+          <Route element={<BlogLayout />}>
+            <Route path="/blog" element={<Suspense fallback={pageFallback}><Blog /></Suspense>} />
+            <Route path="/blog/:slug" element={<Suspense fallback={pageFallback}><BlogPost /></Suspense>} />
+          </Route>
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

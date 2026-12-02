@@ -15,8 +15,7 @@ import { scrollToTop } from "./scrollTop";
 import "../pages/Home.css";
 import "./AppLayout.css";
 
-/** `leavesApp`: a public page outside the sidebar; it gets this page as its way back. */
-type NavItem = { to: string; label: string; icon: NavIconName; leavesApp?: boolean };
+type NavItem = { to: string; label: string; icon: NavIconName };
 type NavGroup = { title: string; items: NavItem[]; adminOnly?: boolean };
 
 const NAV_GROUPS: NavGroup[] = [
@@ -41,7 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/spending", label: "Spending", icon: "spending" },
       { to: "/insights", label: "Insights", icon: "insights" },
       { to: "/privacy", label: "Privacy", icon: "privacy" },
-      { to: "/blog", label: "Blog", icon: "blog", leavesApp: true },
+      { to: "/blog", label: "Blog", icon: "blog" },
     ],
   },
   {
@@ -60,8 +59,9 @@ const UNLOCKED_PATH = "/accounts";
 /** Pinned above Log out rather than in a group. Never locked, so billing stays reachable after the trial. */
 const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Settings", icon: "settings" };
 
-/** Pages an expired trial can still open. The blog is public anyway. */
+/** Pages an expired trial can still open. The blog is public anyway, posts included. */
 const UNLOCKED_PATHS = new Set([UNLOCKED_PATH, SETTINGS_ITEM.to, "/blog"]);
+const isUnlockedPath = (path: string) => UNLOCKED_PATHS.has(path) || path.startsWith("/blog/");
 
 /** Passed to pages through the Outlet. */
 export type AppAccess = { locked: boolean; refreshAccess: () => void };
@@ -206,7 +206,6 @@ const AppLayout = () => {
                       {/* Locked tabs stay visible, so people can see what subscribing unlocks; they lead to Accounts. */}
                       <NavLink
                         to={itemLocked ? UNLOCKED_PATH : item.to}
-                        state={item.leavesApp ? { from: pathname + search } : undefined}
                         className={({ isActive }) =>
                           `app-sidebar__link ${isActive && !itemLocked ? "active" : ""} ${itemLocked ? "is-locked" : ""}`
                         }
@@ -316,7 +315,7 @@ const AppLayout = () => {
 
           {deletionScheduledFor ? (
             <RestoreAccount purgeAt={deletionScheduledFor} onRestored={refreshAccess} />
-          ) : locked && !UNLOCKED_PATHS.has(pathname) ? (
+          ) : locked && !isUnlockedPath(pathname) ? (
             <Navigate to={UNLOCKED_PATH} replace />
           ) : (
             <Outlet context={{ locked, refreshAccess } satisfies AppAccess} />
