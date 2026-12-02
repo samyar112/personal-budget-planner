@@ -2,8 +2,11 @@
 # Secrets come from ./.env (git-ignored, copied from .env.example). Each service gets only the
 # variables it needs; nothing uses env_file, so the API never sees the superuser or owner password.
 #
-#   docker compose up -d --build     # build, migrate, start
+#   docker compose up -d --build     # build locally, migrate, start
 #   docker compose run --rm migrate  # re-run migrations after a schema change
+#
+# On the Pi, images come from GHCR, published by .github/workflows/ci.yml on merge to main;
+# deploy/pull/ pulls them on a timer. IMAGE_TAG (default main) pins a commit SHA for rollback.
 
 name: vaultbudget
 
@@ -39,7 +42,7 @@ services:
     build:
       context: ./backend
       target: migrate
-    image: vaultbudget-migrate
+    image: ghcr.io/samyar112/vaultbudget-migrate:${IMAGE_TAG:-main}
     restart: "no"
     environment:
       ConnectionStrings__DefaultConnection: Host=postgres;Database=vaultbudget;Username=vaultbudget_owner;Password=${VAULTBUDGET_OWNER_PASSWORD:?set in .env}
@@ -52,7 +55,7 @@ services:
     build:
       context: ./backend
       target: final
-    image: vaultbudget-api
+    image: ghcr.io/samyar112/vaultbudget-api:${IMAGE_TAG:-main}
     restart: unless-stopped
     ports:
       # Loopback only. Docker's port publishing bypasses ufw; Funnel (D5) proxies from localhost.

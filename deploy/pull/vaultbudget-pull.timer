@@ -1,0 +1,11 @@
+# Installed to /etc/systemd/system/ on the Pi; see docs/deploy/CI1-ghcr-pull.md.
+[Unit]
+Description=VaultBudget: check GHCR for new images every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target
