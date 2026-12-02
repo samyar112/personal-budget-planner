@@ -15,7 +15,8 @@ import { scrollToTop } from "./scrollTop";
 import "../pages/Home.css";
 import "./AppLayout.css";
 
-type NavItem = { to: string; label: string; icon: NavIconName };
+/** `leavesApp`: a public page outside the sidebar; it gets this page as its way back. */
+type NavItem = { to: string; label: string; icon: NavIconName; leavesApp?: boolean };
 type NavGroup = { title: string; items: NavItem[]; adminOnly?: boolean };
 
 const NAV_GROUPS: NavGroup[] = [
@@ -40,9 +41,17 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/spending", label: "Spending", icon: "spending" },
       { to: "/insights", label: "Insights", icon: "insights" },
       { to: "/privacy", label: "Privacy", icon: "privacy" },
+      { to: "/blog", label: "Blog", icon: "blog", leavesApp: true },
     ],
   },
-  { title: "Admin", adminOnly: true, items: [{ to: "/admin/users", label: "Users", icon: "users" }] },
+  {
+    title: "Admin",
+    adminOnly: true,
+    items: [
+      { to: "/admin/users", label: "Users", icon: "users" },
+      { to: "/admin/blog", label: "Blog drafts", icon: "review" },
+    ],
+  },
 ];
 
 /** Where an expired trial is sent: subscribe, see and disconnect banks. */
@@ -51,8 +60,8 @@ const UNLOCKED_PATH = "/accounts";
 /** Pinned above Log out rather than in a group. Never locked, so billing stays reachable after the trial. */
 const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Settings", icon: "settings" };
 
-/** Pages an expired trial can still open. */
-const UNLOCKED_PATHS = new Set([UNLOCKED_PATH, SETTINGS_ITEM.to]);
+/** Pages an expired trial can still open. The blog is public anyway. */
+const UNLOCKED_PATHS = new Set([UNLOCKED_PATH, SETTINGS_ITEM.to, "/blog"]);
 
 /** Passed to pages through the Outlet. */
 export type AppAccess = { locked: boolean; refreshAccess: () => void };
@@ -197,6 +206,7 @@ const AppLayout = () => {
                       {/* Locked tabs stay visible, so people can see what subscribing unlocks; they lead to Accounts. */}
                       <NavLink
                         to={itemLocked ? UNLOCKED_PATH : item.to}
+                        state={item.leavesApp ? { from: pathname + search } : undefined}
                         className={({ isActive }) =>
                           `app-sidebar__link ${isActive && !itemLocked ? "active" : ""} ${itemLocked ? "is-locked" : ""}`
                         }

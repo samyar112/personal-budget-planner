@@ -22,6 +22,16 @@ import ScrollToTop from "./components/ScrollToTop";
 
 // Recharts is most of the bundle and only this page uses it, so it loads when the page is opened.
 const Spending = lazy(() => import("./pages/Spending"));
+// The blog pages carry the Markdown renderer and sanitiser, so they load only when opened.
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
+const AdminBlog = lazy(() => import("./pages/AdminBlog"));
+
+const pageFallback = (
+  <div className="text-center py-5" role="status">
+    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" /> Loading…
+  </div>
+);
 
 /**
  * Allows /home only when /api/auth/me succeeds (HttpOnly cookie), as held by AuthProvider. No client-side flag can
@@ -111,8 +121,20 @@ const App = () => {
                 </RequireAuth>
               }
             />
+            <Route
+              path="/admin/blog"
+              element={
+                <RequireAuth adminOnly>
+                  <Suspense fallback={pageFallback}>
+                    <AdminBlog />
+                  </Suspense>
+                </RequireAuth>
+              }
+            />
           </Route>
           <Route path="/pricing" element={<Pricing />} />
+          <Route path="/blog" element={<Suspense fallback={pageFallback}><Blog /></Suspense>} />
+          <Route path="/blog/:slug" element={<Suspense fallback={pageFallback}><BlogPost /></Suspense>} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

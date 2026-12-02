@@ -24,6 +24,7 @@ const PublicFooter = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) 
             <h6 className="text-label landing-footer__heading mb-3">Product</h6>
             <ul className="list-unstyled landing-footer__links mb-0">
               <li><Link to="/pricing">Pricing</Link></li>
+              <li><Link to="/blog">Blog</Link></li>
               <li><SectionLink id="spending">Spending</SectionLink></li>
               <li><SectionLink id="bills">Bills</SectionLink></li>
               <li><SectionLink id="health-score">Health score</SectionLink></li>
