@@ -1,0 +1,10 @@
+# Installed to /etc/systemd/system/ on the Pi; see docs/deploy/CI1-ghcr-pull.md.
+[Unit]
+Description=VaultBudget: pull GHCR images and redeploy if changed
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/devcraft/vaultbudget/deploy/pull/pull.sh
