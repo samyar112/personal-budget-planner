@@ -34,7 +34,7 @@ public sealed record BlogDraftRequest(
 /// <summary>The day's options, saved together or not at all, so a day never has only some of them.</summary>
 public sealed record CreateBlogDraftsRequest(IReadOnlyList<BlogDraftRequest> Drafts);
 
-/// <summary>What the pipeline gets back: ids only. The key cannot read posts, so nothing else is returned.</summary>
+/// <summary>What the pipeline gets back: ids only. The key cannot read posts, only their topics.</summary>
 public sealed record CreateBlogDraftsResponse(Guid BatchId, IReadOnlyList<Guid> DraftIds);
 
 /// <summary>A draft as the admin sees it when choosing, with the reviewer's notes. Never public.</summary>
@@ -65,3 +65,12 @@ public sealed record AdminPublishedPostListResponse(
     int Page,
     int PageSize,
     int Total);
+
+/// <summary>
+/// A post's topic for the pipeline: enough to avoid repeating it. Status is a name (Draft, Published, Rejected).
+/// No body, summary or reviewer notes, so the key can read titles but not posts.
+/// </summary>
+public sealed record BlogTopicDto(string Slug, string Title, string Status);
+
+/// <summary>Every post in every status, newest first. Unpaged: one batch a day keeps it small.</summary>
+public sealed record BlogTopicListResponse(IReadOnlyList<BlogTopicDto> Items);
