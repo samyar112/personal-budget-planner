@@ -8,9 +8,13 @@ import "./Version.css";
 
 function released(build: BuildVersion): string {
   if (!build.committedAt) return "Local build";
+  // Spelled out field by field: dateStyle/timeStyle cannot be combined with timeZoneName and throw.
   return new Date(build.committedAt).toLocaleString("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     timeZone: "UTC",
     timeZoneName: "short",
   });
