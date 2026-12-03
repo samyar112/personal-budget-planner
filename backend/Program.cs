@@ -26,6 +26,14 @@ builder.Services
         "Proxy:EdgeSecret must be empty or at least 32 characters.")
     .ValidateOnStart();
 
+builder.Services
+    .AddOptions<BuildOptions>()
+    .Bind(builder.Configuration.GetSection(BuildOptions.SectionName))
+    .Validate(
+        options => BuildOptions.IsValidTime(options.CommittedAt),
+        "Build:CommittedAt must be empty or an ISO 8601 time such as 2026-12-02T20:23:13-06:00.")
+    .ValidateOnStart();
+
 // Reverse proxies (Tailscale Funnel, Vercel rewrite) terminate TLS, so honour the forwarded headers,
 // but only from the configured proxy ranges. Trusting every peer would let a client spoof its IP.
 builder.Services.AddOptions<ForwardedHeadersOptions>()

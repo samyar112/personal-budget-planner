@@ -1,0 +1,8 @@
+.version-table {
+  max-width: 720px;
+}
+
+.version-table__version {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

@@ -15,6 +15,7 @@ import Insights from "./pages/Insights";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
+import Version from "./pages/Version";
 import Settings from "./pages/Settings";
 import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -164,6 +165,7 @@ const App = () => {
             <Route path="/blog/:slug" element={<Suspense fallback={pageFallback}><BlogPost /></Suspense>} />
           </Route>
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/version" element={<Version />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
