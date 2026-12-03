@@ -2,7 +2,8 @@ namespace backend.DTOs;
 
 /// <summary>
 /// One ledger row. <c>Amount</c> is signed: negative is money out. No user id is returned; the
-/// caller only ever sees their own rows.
+/// caller only ever sees their own rows. The account fields say which bank and account the row came from,
+/// so rows from several cards or banks can be told apart; <c>AccountMask</c> is the last four digits only.
 /// </summary>
 public sealed record TransactionResponse(
     Guid Id,
@@ -12,7 +13,10 @@ public sealed record TransactionResponse(
     string Description,
     decimal Amount,
     string? Category,
-    string? Subcategory = null);
+    string? Subcategory = null,
+    string? AccountName = null,
+    string? Institution = null,
+    string? AccountMask = null);
 
 public sealed record TransactionListResponse(
     IReadOnlyList<TransactionResponse> Items,

@@ -1,19 +1,29 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError } from "../api/auth";
 import {
   fetchCoverage,
   fetchSummary,
-  formatMoney,
   toDateString,
   type HistoryCoverage,
   type TransactionSummary,
 } from "../api/transactions";
-import AccountSummaryCards from "../components/AccountSummaryCards";
 import AddDataCard from "../components/AddDataCard";
+import BudgetsCard from "../components/dashboard/BudgetsCard";
+import CashOnHandCard from "../components/dashboard/CashOnHandCard";
+import RecentTransactionsCard from "../components/dashboard/RecentTransactionsCard";
+import StatCard from "../components/dashboard/StatCard";
+import TopMerchantsCard from "../components/dashboard/TopMerchantsCard";
+import UpcomingBillsCard from "../components/dashboard/UpcomingBillsCard";
 import HealthScoreCard from "../components/HealthScoreCard";
 
-const DashboardCharts = lazy(() => import("../components/DashboardCharts"));
+const MonthBarChart = lazy(() => import("../components/dashboard/MonthBarChart"));
+const CategoryDonut = lazy(() => import("../components/dashboard/CategoryDonut"));
+
+const chartFallback = (
+  <div className="text-center py-5" role="status">
+    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" /> Loading chart…
+  </div>
+);
 
 // Rolling, so the cards are not empty on the first of the month.
 const WINDOW_DAYS = 30;
@@ -21,20 +31,25 @@ const WINDOW_DAYS = 30;
 type State =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; summary: TransactionSummary; coverage: HistoryCoverage };
+  | { status: "ready"; summary: TransactionSummary; previous: TransactionSummary; coverage: HistoryCoverage };
+
+/** `count` calendar days ending `endDaysAgo` days before today, as an inclusive yyyy-MM-dd range. */
+function daysRange(endDaysAgo: number, count: number) {
+  const today = new Date();
+  const day = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+  return { from: toDateString(day(endDaysAgo + count - 1)), to: toDateString(day(endDaysAgo)) };
+}
 
 /**
- * Onboarding or analysis, never a page of zeros: with no included data the welcome card is the whole page;
- * otherwise the last 30 days, the trend and category charts, a compact health score and each account.
+ * Onboarding or analysis, never a page of zeros: with no included data the welcome card is the whole page.
+ * Otherwise a bento grid: cash on hand with quick actions, the last 30 days against the 30 before, six months
+ * of cash flow, the health score and the next bills; then where the money went, budgets, the newest rows and
+ * top merchants. Each card is a summary that links to its full page.
  */
 const Home = () => {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [range] = useState(() => {
-    const today = new Date();
-    const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (WINDOW_DAYS - 1));
-    return { from: toDateString(from), to: toDateString(today) };
-  });
+  const [ranges] = useState(() => ({ current: daysRange(0, WINDOW_DAYS), previous: daysRange(WINDOW_DAYS, WINDOW_DAYS) }));
 
   useEffect(() => {
     let cancelled = false;
@@ -42,8 +57,12 @@ const Home = () => {
     const load = async () => {
       setState({ status: "loading" });
       try {
-        const [summary, coverage] = await Promise.all([fetchSummary(range), fetchCoverage()]);
-        if (!cancelled) setState({ status: "ready", summary, coverage });
+        const [summary, previous, coverage] = await Promise.all([
+          fetchSummary(ranges.current),
+          fetchSummary(ranges.previous),
+          fetchCoverage(),
+        ]);
+        if (!cancelled) setState({ status: "ready", summary, previous, coverage });
       } catch (err) {
         if (!cancelled) {
           setState({
@@ -58,7 +77,7 @@ const Home = () => {
     return () => {
       cancelled = true;
     };
-  }, [attempt, range]);
+  }, [attempt, ranges]);
 
   const reload = () => setAttempt((current) => current + 1);
 
@@ -81,7 +100,7 @@ const Home = () => {
     );
   }
 
-  const { summary, coverage } = state;
+  const { summary, previous, coverage } = state;
   const hasData =
     coverage.covered.length > 0 || summary.income !== 0 || summary.expenses !== 0 || summary.netCashFlow !== 0;
 
@@ -93,42 +112,41 @@ const Home = () => {
     <>
       <AddDataCard coverage={coverage} onLinked={reload} />
 
-      <div className="row g-4 mb-4">
-        {(
-          [
-            ["income", "Income", summary.income],
-            ["expense", "Expenses", summary.expenses],
-            ["savings", "Net cash flow", summary.netCashFlow],
-          ] as const
-        ).map(([className, label, value]) => (
-          <div className="col-md-4" key={className}>
-            <div className={`summary-card ${className}`}>
-              <h6>
-                {label} <span className="summary-card__window">· last {WINDOW_DAYS} days</span>
-              </h6>
-              <h3>{formatMoney(value)}</h3>
-            </div>
-          </div>
-        ))}
+      <div className="bento-grid">
+        <div className="bento-grid__cash">
+          <CashOnHandCard reloadKey={attempt} />
+        </div>
+        <div className="bento-grid__stats">
+          <StatCard kind="income" current={summary.income} previous={previous.income} days={WINDOW_DAYS} />
+          <StatCard kind="expenses" current={summary.expenses} previous={previous.expenses} days={WINDOW_DAYS} />
+          <StatCard kind="net" current={summary.netCashFlow} previous={previous.netCashFlow} days={WINDOW_DAYS} />
+        </div>
+        <div className="bento-grid__chart">
+          <Suspense fallback={chartFallback}>
+            <MonthBarChart reloadKey={attempt} />
+          </Suspense>
+        </div>
+        <div className="bento-grid__health">
+          <HealthScoreCard reloadKey={attempt} compact />
+        </div>
+        <div className="bento-grid__bills">
+          <UpcomingBillsCard reloadKey={attempt} />
+        </div>
+        <div className="bento-grid__wide">
+          <Suspense fallback={chartFallback}>
+            <CategoryDonut filter={ranges.current} reloadKey={attempt} />
+          </Suspense>
+        </div>
+        <div className="bento-grid__side">
+          <BudgetsCard reloadKey={attempt} />
+        </div>
+        <div className="bento-grid__wide">
+          <RecentTransactionsCard reloadKey={attempt} />
+        </div>
+        <div className="bento-grid__side">
+          <TopMerchantsCard filter={ranges.current} reloadKey={attempt} />
+        </div>
       </div>
-
-      <Suspense
-        fallback={
-          <div className="text-center py-5" role="status">
-            <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" /> Loading charts…
-          </div>
-        }
-      >
-        <DashboardCharts range={range} />
-      </Suspense>
-
-      <HealthScoreCard reloadKey={attempt} compact />
-
-      <AccountSummaryCards accounts={summary.accounts} reloadKey={attempt} />
-
-      <Link className="btn btn-secondary btn-sm text-nav" to="/transactions">
-        View transactions →
-      </Link>
     </>
   );
 };

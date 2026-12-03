@@ -10,7 +10,22 @@ export type Transaction = {
   /** Signed: negative is money out. */
   amount: number;
   category: string | null;
+  /** Which account the row came from, so rows from several cards or banks can be told apart. */
+  accountName: string | null;
+  institution: string | null;
+  /** Last four digits only. */
+  accountMask: string | null;
 };
+
+/**
+ * "Chase · Rewards Card ··3303". The mask is left off when the name already ends with it, as statement
+ * accounts ("Statement ending 4321") do.
+ */
+export function accountLabel(row: Pick<Transaction, "accountName" | "institution" | "accountMask">): string {
+  const name = row.accountName ?? "Account";
+  const mask = row.accountMask && !name.endsWith(row.accountMask) ? ` ··${row.accountMask}` : "";
+  return [row.institution, `${name}${mask}`].filter(Boolean).join(" · ");
+}
 
 export type TransactionList = {
   items: Transaction[];
@@ -24,6 +39,7 @@ export async function fetchTransactions(options: {
   from?: string;
   to?: string;
   category?: string;
+  accountId?: string;
   page?: number;
   pageSize?: number;
 }): Promise<TransactionList> {
@@ -34,6 +50,7 @@ export async function fetchTransactions(options: {
   if (options.from) params.set("from", options.from);
   if (options.to) params.set("to", options.to);
   if (options.category) params.set("category", options.category);
+  if (options.accountId) params.set("accountId", options.accountId);
 
   const response = await apiFetch(`/api/transactions?${params}`);
   if (response.ok) {
@@ -206,6 +223,13 @@ export async function fetchHealthScore(): Promise<HealthScore> {
       : "Could not load your health score. Try again.",
     response.status,
   );
+}
+
+/** Every category code with its display name, A to Z by name, for filters. */
+export function categoryOptions(): { code: string; label: string }[] {
+  return Object.entries(CATEGORY_LABELS)
+    .map(([code, label]) => ({ code, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function categoryLabel(code: string | null): string {
