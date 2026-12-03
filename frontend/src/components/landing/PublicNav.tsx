@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import BrandName from "../BrandName";
+import BrandName, { USER_GUIDE_URL } from "../BrandName";
 import type { AuthMode } from "../auth/AuthCard";
 import { useAuth } from "../../auth/authContext";
 import SectionLink from "./SectionLink";
@@ -58,6 +58,11 @@ const PublicNav = ({ onOpenAuth }: { onOpenAuth: (mode: AuthMode) => void }) => 
               <Link className="nav-link text-nav" to="/blog" state={state} onClick={scrollToTop}>
                 Blog
               </Link>
+            </li>
+            <li className="nav-item">
+              <a className="nav-link text-nav" href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                Guide
+              </a>
             </li>
             <li className="nav-item">
               <SectionLink id="support" className="nav-link text-nav">

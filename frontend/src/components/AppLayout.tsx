@@ -5,7 +5,7 @@ import { useAuth, useCurrentUser } from "../auth/authContext";
 import { startCheckout } from "../api/billing";
 import AmbientBackground from "./AmbientBackground";
 import BrandLogo from "./BrandLogo";
-import BrandName from "./BrandName";
+import BrandName, { USER_GUIDE_URL } from "./BrandName";
 import NavIcon, { type NavIconName } from "./NavIcon";
 import RestoreAccount from "./RestoreAccount";
 import useStripeRedirect from "./useStripeRedirect";
@@ -230,6 +230,18 @@ const AppLayout = () => {
         </nav>
 
         <div className="app-sidebar__footer">
+          {/* A static PDF, not a route: never locked, so help stays reachable after the trial ends. */}
+          <a
+            href={USER_GUIDE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="app-sidebar__link"
+            onClick={() => setDrawerOpen(false)}
+            title={collapsed ? "User guide (opens in a new tab)" : "Opens in a new tab"}
+          >
+            <NavIcon name="guide" />
+            <span className="app-sidebar__label">User guide</span>
+          </a>
           <NavLink
             to={SETTINGS_ITEM.to}
             className={({ isActive }) => `app-sidebar__link ${isActive ? "active" : ""}`}
