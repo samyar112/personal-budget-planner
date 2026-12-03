@@ -46,11 +46,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The commit time is the version (GET /api/version). Vercel derives the same value for the web build.
+      - name: commit time
+        id: commit
+        run: echo "time=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - name: api image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./backend
           target: final
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            GIT_COMMITTED_AT=${{ steps.commit.outputs.time }}
           platforms: linux/arm64
           push: true
           tags: |

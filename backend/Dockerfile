@@ -29,6 +29,12 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 COPY --from=build /app/publish .
+# The commit this image was built from, read by GET /api/version. Declared last so they do not bust the
+# layer cache above. Not secrets: the repository is public. Empty in local builds, which report "dev".
+ARG GIT_COMMIT=""
+ARG GIT_COMMITTED_AT=""
+ENV Build__Commit=$GIT_COMMIT
+ENV Build__CommittedAt=$GIT_COMMITTED_AT
 # Non-root user shipped in the .NET images (UID 1654).
 USER $APP_UID
 ENTRYPOINT ["dotnet", "backend.dll"]

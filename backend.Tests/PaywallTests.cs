@@ -141,6 +141,8 @@ public sealed class PaywallTests : IClassFixture<AuthWebApplicationFactory>
             .Concat(["Blog.Get", "Blog.List", "AdminBlog.ListDrafts", "AdminBlog.Publish", "AdminBlog.Reject"])
             .Concat(["AdminBlog.ListPublished", "AdminBlog.Unpublish"])
             .Concat(["BlogDraftIngest.Create", "BlogDraftIngest.Topics"])
+            // Public build version, for the /version page and deploy smoke tests.
+            .Concat(["Version.Get"])
             .Order()
             .ToList();
 
