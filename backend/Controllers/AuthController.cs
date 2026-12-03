@@ -457,13 +457,17 @@ public sealed class AuthController(
             idleExpiresAt = refreshTokenService.IdleExpiresAt(session);
         }
 
+        var hasAiRecommendations = await db.AiRecommendations.AsNoTracking()
+            .AnyAsync(recommendation => recommendation.UserId == user.Id, cancellationToken);
+
         return Ok(new MeResponse(user.Id, user.Email, user.Name, user.EmailVerifiedAt is not null,
             user.Role.ToString(),
             Trial.EndsAt(user),
             Trial.DaysRemaining(user, DateTime.UtcNow),
             Trial.IsSubscribed(user),
             idleExpiresAt,
-            user.DeletionRequestedAt + deletionOptions.Value.GracePeriod));
+            user.DeletionRequestedAt + deletionOptions.Value.GracePeriod,
+            hasAiRecommendations));
     }
 
     /// <summary>

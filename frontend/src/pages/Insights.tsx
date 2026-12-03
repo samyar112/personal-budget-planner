@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import HealthScoreCard from "../components/HealthScoreCard";
+import { LivePayloadReview } from "../components/AiPayloadReview";
+import { useAuth } from "../auth/authContext";
 import { ApiError } from "../api/auth";
 import { generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
 import { formatMoney } from "../api/transactions";
 
-type State =
+type Settled =
   | { status: "idle" }
-  | { status: "loading" }
   | { status: "ready"; result: AiTipsResponse }
   | { status: "error"; message: string }
   | { status: "paywall" };
+
+/** `reviewing` keeps what was on screen before, so Cancel puts it back. */
+type State = Settled | { status: "reviewing"; previous: Settled } | { status: "loading" };
 
 /** "2028-05-01" to "May 2028", by splitting the string so no time zone can move the month. */
 function formatMonth(date: string): string {
@@ -47,16 +51,22 @@ function sourceLabel(result: AiTipsResponse): string {
 }
 
 /**
- * AI recommendations. Nothing is sent until the user presses the button; that press is the consent to send the
- * payload shown on the privacy page. Rules choose each tip from the user's own figures, the AI rewords them, and
- * every number it writes is checked, with standard wording as the fallback.
+ * AI recommendations. The button opens a review of the user's own payload; nothing is sent until they choose
+ * Go ahead there, and that choice is the consent. Rules choose each tip from the user's own figures, the AI rewords
+ * them, and every number it writes is checked, with standard wording as the fallback.
  */
 const Insights = () => {
+  const { recheck } = useAuth();
   const [state, setState] = useState<State>({ status: "idle" });
+  const review = () => {
+    if (state.status !== "reviewing" && state.status !== "loading") setState({ status: "reviewing", previous: state });
+  };
   const generate = async () => {
     setState({ status: "loading" });
     try {
       setState({ status: "ready", result: await generateTips() });
+      // The Privacy tab switches from sample to real data once a recommendation exists.
+      void recheck();
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
         setState({ status: "paywall" });
@@ -71,20 +81,6 @@ const Insights = () => {
 
   return (
     <>
-      <div className="card glass-card dashboard-card mb-4">
-        <div className="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div>
-            <h5 className="mb-1">Your data stays private</h5>
-            <p className="card-section-sub mb-0">
-              Before any AI analysis, see exactly what would be sent and what stays behind.
-            </p>
-          </div>
-          <Link className="btn btn-primary btn-sm text-nav" to="/privacy">
-            See what the AI will receive →
-          </Link>
-        </div>
-      </div>
-
       <HealthScoreCard reloadKey={0} />
 
       <div className="card glass-card dashboard-card">
@@ -93,15 +89,15 @@ const Insights = () => {
             <div>
               <h4 className="mb-1">AI Recommendations</h4>
               <p className="card-section-sub mb-0">
-                Monthly steps sized from your own income and spending. Pressing the button sends only the anonymised
-                figures shown on the privacy page.
+                Monthly steps sized from your own income and spending. You review the anonymised figures before
+                anything is sent.
               </p>
             </div>
             <button
               type="button"
               className="btn btn-primary text-nav"
-              onClick={() => void generate()}
-              disabled={state.status === "loading"}
+              onClick={review}
+              disabled={state.status === "loading" || state.status === "reviewing"}
             >
               {state.status === "loading" && (
                 <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
@@ -109,6 +105,34 @@ const Insights = () => {
               {state.status === "ready" ? "Refresh recommendations" : "Get AI recommendations"}
             </button>
           </div>
+
+          {state.status === "reviewing" && (
+            <LivePayloadReview
+              mode="review"
+              actions={(preview) => (
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary text-nav"
+                    onClick={() => void generate()}
+                    disabled={!preview.report.passed}
+                  >
+                    Go ahead
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark"
+                    onClick={() => setState(state.previous)}
+                  >
+                    Cancel
+                  </button>
+                  {!preview.report.passed && (
+                    <span className="card-section-sub">A privacy check failed, so nothing can be sent.</span>
+                  )}
+                </div>
+              )}
+            />
+          )}
 
           {state.status === "idle" && (
             <p className="card-section-sub mb-0">No recommendations yet. Press the button to get yours.</p>
@@ -159,6 +183,20 @@ const Insights = () => {
               </p>
             </>
           )}
+        </div>
+      </div>
+
+      <div className="card glass-card dashboard-card mt-4">
+        <div className="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div>
+            <h5 className="mb-1">Your data stays private</h5>
+            <p className="card-section-sub mb-0">
+              See what leaves VaultBudget AI for analysis and what stays behind.
+            </p>
+          </div>
+          <Link className="btn btn-primary btn-sm text-nav" to="/privacy">
+            See what the AI receives →
+          </Link>
         </div>
       </div>
     </>
