@@ -31,6 +31,8 @@ public sealed record RefreshResponse(DateTime ExpiresAt);
 /// <summary>
 /// Role is for showing or hiding admin navigation only. The API enforces access itself.
 /// <c>DeletionScheduledFor</c> is set while a deletion is pending; the app then shows only the restore screen.
+/// <c>HasAiRecommendations</c> is true once any tips call has completed; the privacy page then shows real data
+/// instead of a sample.
 /// </summary>
 public sealed record MeResponse(
     Guid Id,
@@ -42,7 +44,8 @@ public sealed record MeResponse(
     int? TrialDaysRemaining,
     bool Subscribed,
     DateTime? IdleExpiresAt,
-    DateTime? DeletionScheduledFor);
+    DateTime? DeletionScheduledFor,
+    bool HasAiRecommendations);
 
 /// <summary>The raw token from the emailed link. Never logged or stored.</summary>
 public sealed record VerifyEmailRequest(string Token);

@@ -53,6 +53,8 @@ export type MeResult = {
   idleExpiresAt: string | null;
   /** ISO time the account will be purged, while a deletion is pending. The app then shows only the restore screen. */
   deletionScheduledFor: string | null;
+  /** True once any AI recommendation has completed. The Privacy page shows sample data until then. */
+  hasAiRecommendations: boolean;
 };
 
 export type ApiFieldErrors = Partial<

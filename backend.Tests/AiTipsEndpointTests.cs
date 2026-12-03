@@ -23,6 +23,7 @@ namespace backend.Tests;
  * 10. Another user's rows never reach the caller's request to the model.
  * 11. One invalid tip in the reply falls back to its own template; the others keep the AI wording ("mixed").
  * 12. The buffer tip carries its roadmap steps, and the steps are never sent to the model.
+ * 13. /me reports no recommendations until the first completed tips call, then reports one.
  */
 public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -113,6 +114,19 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         Assert.Equal(FakeAdvisorModel.ModelName, row.Model);
         Assert.Equal("tips.v1", row.PromptVersion);
         Assert.Matches("^[0-9a-f]{64}$", row.PayloadSha256);
+    }
+
+    [Fact]
+    public async Task Me_ReportsRecommendations_OnlyAfterTheFirstTipsCall()
+    {
+        var (_, email) = await SeedUserWithLedgerAsync();
+        var client = await SignedInAsync(email);
+
+        Assert.False((await client.GetFromJsonAsync<MeResponse>("/api/auth/me"))!.HasAiRecommendations);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(Url, Consented)).StatusCode);
+
+        Assert.True((await client.GetFromJsonAsync<MeResponse>("/api/auth/me"))!.HasAiRecommendations);
     }
 
     [Fact]
