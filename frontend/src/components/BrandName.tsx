@@ -3,7 +3,9 @@ import BrandLogo from "./BrandLogo";
 export const BRAND_NAME = "VaultBudget AI";
 /** Project inbox for support and privacy requests. Public on purpose. */
 export const CONTACT_EMAIL = "vaultbudgetai@gmail.com";
-export const BRAND_TAGLINE = "Your money, in the clear. Your identity, in the vault.";
+/** The user guide, a static PDF in public/. Opened in a new tab so the app or landing page stays put. */
+export const USER_GUIDE_URL = "/VaultBudget-AI-User-Guide.pdf";
+export const BRAND_TAGLINE ="Your money, in the clear. Your identity, in the vault.";
 /** The two halves, in the wordmark's colours: orange first, then green. */
 const TAGLINE_CLEAR = "Your money, in the clear.";
 const TAGLINE_VAULT = "Your identity, in the vault.";
