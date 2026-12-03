@@ -385,17 +385,20 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
 
     /// <summary>
     /// Lists the caller's transactions, newest first. <c>from</c> and <c>to</c> are inclusive dates
-    /// (yyyy-MM-dd); <c>category</c> is an exact, case-insensitive match.
+    /// (yyyy-MM-dd); <c>category</c> is an exact, case-insensitive match. <c>accountId</c> narrows to one of the
+    /// caller's accounts; someone else's id is 404, the same as one that does not exist.
     /// </summary>
     [HttpGet]
     [ProducesResponseType<TransactionListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TransactionListResponse>> List(
         CancellationToken cancellationToken,
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
         [FromQuery] string? category = null,
+        [FromQuery] Guid? accountId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50)
     {
@@ -415,6 +418,18 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
             .AsNoTracking()
             .Where(transaction => transaction.UserId == userId)
             .Where(transaction => transaction.Account.IncludeInTotals);
+        if (accountId is { } account)
+        {
+            var owned = await db.Accounts.AnyAsync(
+                candidate => candidate.Id == account && candidate.UserId == userId, cancellationToken);
+            if (!owned)
+            {
+                return NotFound();
+            }
+
+            query = query.Where(transaction => transaction.AccountId == account);
+        }
+
         if (from is { } start)
         {
             query = query.Where(transaction => transaction.Date >= start);
@@ -445,7 +460,10 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
                 transaction.Description,
                 transaction.Amount,
                 transaction.Category,
-                transaction.Subcategory))
+                transaction.Subcategory,
+                transaction.Account.Name,
+                transaction.Account.Institution,
+                transaction.Account.Mask))
             .ToListAsync(cancellationToken);
 
         return Ok(new TransactionListResponse(items, page, pageSize, total));

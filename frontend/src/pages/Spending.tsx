@@ -1,35 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchPlaidItems, type LinkedAccount } from "../api/plaid";
+import { PERIODS, periodRange, type Period } from "../api/periods";
 import { toDateString, type SpendingFilter } from "../api/transactions";
 import CategoryChart from "../components/charts/CategoryChart";
 import MonthlyTrendChart from "../components/charts/MonthlyTrendChart";
 import TopMerchantsChart from "../components/charts/TopMerchantsChart";
 import "./Spending.css";
-
-type Period = "thisMonth" | "lastMonth" | "last3Months" | "thisYear";
-
-const PERIODS: { value: Period; label: string }[] = [
-  { value: "thisMonth", label: "This month" },
-  { value: "lastMonth", label: "Last month" },
-  { value: "last3Months", label: "Last 3 months" },
-  { value: "thisYear", label: "This year" },
-];
-
-/** Calendar ranges in local time, so "this month" starts on the 1st where the user is. */
-function periodRange(period: Period, today: Date): { from: string; to: string } {
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  switch (period) {
-    case "thisMonth":
-      return { from: toDateString(new Date(year, month, 1)), to: toDateString(today) };
-    case "lastMonth":
-      return { from: toDateString(new Date(year, month - 1, 1)), to: toDateString(new Date(year, month, 0)) };
-    case "last3Months":
-      return { from: toDateString(new Date(year, month - 2, 1)), to: toDateString(today) };
-    case "thisYear":
-      return { from: toDateString(new Date(year, 0, 1)), to: toDateString(today) };
-  }
-}
 
 /** The trend shows six months ending with the period, or the whole year so far for "This year". */
 function trendRange(period: Period, to: string, today: Date): { from: string; to: string } {

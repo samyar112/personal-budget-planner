@@ -19,7 +19,9 @@ namespace backend.Tests;
  * 6. category filters case-insensitively.
  * 7. Paging returns the requested slice and the full total; pageSize is capped at 100.
  * 8. The body carries no user id.
- * 9. The seeder fills an empty ledger once, as Seed rows, and never touches another user's.
+ * 9. Each row carries its account's name, institution and mask, so rows from two cards can be told apart.
+ * 10. accountId narrows to one account; another user's account is 404, the same as one that does not exist.
+ * 11. The seeder fills an empty ledger once, as Seed rows, and never touches another user's.
  */
 public sealed class TransactionsEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -148,6 +150,67 @@ public sealed class TransactionsEndpointTests : IClassFixture<AuthWebApplication
 
         Assert.DoesNotContain("userId", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(userId.ToString(), raw);
+    }
+
+    [Fact]
+    public async Task List_EachRow_CarriesItsAccount()
+    {
+        var (userId, email) = await SeedUserAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var card = new Account { UserId = userId, Name = "Rewards Card", Institution = "Chase", Mask = "3303" };
+            var checking = new Account { UserId = userId, Name = "Everyday Checking", Institution = "First Platypus", Mask = "1101" };
+            db.Accounts.AddRange(card, checking);
+            db.Transactions.AddRange(
+                new Transaction
+                {
+                    UserId = userId, AccountId = card.Id, Source = TransactionSource.Plaid,
+                    Description = "Netflix", Amount = -15.49m, Date = DateOnly.Parse("2026-10-02"),
+                },
+                new Transaction
+                {
+                    UserId = userId, AccountId = checking.Id, Source = TransactionSource.Plaid,
+                    Description = "Rent", Amount = -1350m, Date = DateOnly.Parse("2026-10-01"),
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var client = await SignedInAsync(email);
+
+        var body = await GetAsync(client, "/api/transactions");
+
+        var netflix = Assert.Single(body.Items, item => item.Description == "Netflix");
+        Assert.Equal(("Rewards Card", "Chase", "3303"), (netflix.AccountName, netflix.Institution, netflix.AccountMask));
+        var rent = Assert.Single(body.Items, item => item.Description == "Rent");
+        Assert.Equal(("Everyday Checking", "First Platypus", "1101"), (rent.AccountName, rent.Institution, rent.AccountMask));
+    }
+
+    [Fact]
+    public async Task List_AccountId_NarrowsToThatAccount_AndRefusesAnotherUsers()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var (otherId, _) = await SeedUserAsync();
+        await AddRowsAsync(userId, ("Card coffee", -4m, "2026-10-02", null));
+        await AddRowsAsync(userId, ("Checking rent", -900m, "2026-10-01", null));
+        await AddRowsAsync(otherId, ("Not yours", -1m, "2026-10-01", null));
+        Guid cardId, othersId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            cardId = await db.Transactions.Where(row => row.Description == "Card coffee" && row.UserId == userId)
+                .Select(row => row.AccountId).SingleAsync();
+            othersId = await db.Accounts.Where(account => account.UserId == otherId).Select(account => account.Id).SingleAsync();
+        }
+
+        var client = await SignedInAsync(email);
+
+        var body = await GetAsync(client, $"/api/transactions?accountId={cardId}");
+        Assert.Equal(1, body.Total);
+        Assert.Equal(["Card coffee"], body.Items.Select(item => item.Description));
+
+        var refused = await client.GetAsync($"/api/transactions?accountId={othersId}");
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
     }
 
     [Fact]

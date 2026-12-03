@@ -11,8 +11,8 @@ const tierOf = (score: number) => (score >= 80 ? "Healthy" : score >= 40 ? "Copi
 /**
  * The financial health score: the total and tier, each of the four components with its two indicators, and
  * a legend that explains every rule. The rule text comes from the server with the numbers, so the legend
- * always describes the arithmetic that produced them. `compact` shows only the total, with a link to the full
- * breakdown on Insights.
+ * always describes the arithmetic that produced them. `compact` is the dashboard's orange accent card: only the
+ * total, with a link to the full breakdown on Insights.
  */
 const HealthScoreCard = ({ reloadKey, compact = false }: { reloadKey: number; compact?: boolean }) => {
   const [state, setState] = useState<
@@ -45,7 +45,10 @@ const HealthScoreCard = ({ reloadKey, compact = false }: { reloadKey: number; co
   }, [reloadKey, attempt]);
 
   return (
-    <section className="summary-card score health-card mb-4" aria-label="Financial health score">
+    <section
+      className={compact ? "bento-card bento-health" : "summary-card score health-card mb-4"}
+      aria-label="Financial health score"
+    >
       <div className="health-card__head">
         <div>
           <h6>Financial health</h6>
