@@ -49,6 +49,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/users", label: "Users", icon: "users" },
       { to: "/admin/blog", label: "Blog drafts", icon: "review" },
+      { to: "/admin/errors", label: "Errors", icon: "errors" },
     ],
   },
 ];

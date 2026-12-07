@@ -6,6 +6,7 @@ import Home from "./pages/Home";
 import VerifyEmail from "./pages/VerifyEmail";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import AdminErrors from "./pages/AdminErrors";
 import AdminUsers from "./pages/AdminUsers";
 import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
@@ -145,6 +146,14 @@ const App = () => {
               element={
                 <RequireAuth adminOnly>
                   <AdminUsers />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/errors"
+              element={
+                <RequireAuth adminOnly>
+                  <AdminErrors />
                 </RequireAuth>
               }
             />

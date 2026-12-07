@@ -20,6 +20,7 @@ const PATHS = {
   blog: <path d="M5 3h10l4 4v14H5V3ZM15 3v4h4M8.5 11h7M8.5 14.5h7M8.5 18h4" />,
   guide: <path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5ZM12 6.5v14" />,
   review: <path d="M5 3h10l4 4v14H5V3ZM15 3v4h4M8.5 14l2.5 2.5 4.5-5" />,
+  errors: <path d="M12 3 2 20h20L12 3ZM12 10v4M12 17h.01" />,
   users: (
     <>
       <circle cx="9" cy="8" r="3.5" />
