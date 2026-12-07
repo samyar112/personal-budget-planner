@@ -24,11 +24,15 @@ namespace backend.Tests;
  * 11. One invalid tip in the reply falls back to its own template; the others keep the AI wording ("mixed").
  * 12. The buffer tip carries its roadmap steps, and the steps are never sent to the model.
  * 13. /me reports no recommendations until the first completed tips call, then reports one.
+ * 14. Latest with no recommendation returns 204.
+ * 15. Latest returns the newest recommendation as it was generated, marked no-store, without calling the model.
+ * 16. Latest never returns another user's recommendation.
  */
 public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
     private const string Password = "Password1!";
     private const string Url = "/api/ai/tips";
+    private const string LatestUrl = "/api/ai/tips/latest";
 
     /// <summary>The 5th of last month: always inside a complete month.</summary>
     private static readonly DateOnly LastMonth =
@@ -257,6 +261,54 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
         Assert.Empty(body.Tips);
         Assert.Equal(before, _factory.Advisor.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Latest_WithNoRecommendation_ReturnsNoContent()
+    {
+        var (_, email) = await SeedUserWithLedgerAsync();
+        var client = await SignedInAsync(email);
+
+        var response = await client.GetAsync(LatestUrl);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Latest_ReturnsTheNewestRecommendation_WithoutCallingTheModel()
+    {
+        var (_, email) = await SeedUserWithLedgerAsync();
+        var client = await SignedInAsync(email);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(Url, Consented)).StatusCode);
+        var second = (await (await client.PostAsJsonAsync(Url, Consented)).Content.ReadFromJsonAsync<AiTipsResponse>())!;
+        var before = _factory.Advisor.Requests.Count;
+
+        var response = await client.GetAsync(LatestUrl);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var latest = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
+        Assert.Equal(second.CreatedAt, latest.CreatedAt);
+        Assert.Equal(second.Source, latest.Source);
+        Assert.Equal(second.Model, latest.Model);
+        Assert.Equal(second.Tips.Select(tip => (tip.Id, tip.Title, tip.Text, tip.Source, tip.Steps.Count)),
+            latest.Tips.Select(tip => (tip.Id, tip.Title, tip.Text, tip.Source, tip.Steps.Count)));
+        Assert.Equal(second.DataGaps, latest.DataGaps);
+        Assert.Equal(before, _factory.Advisor.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Latest_NeverReturnsAnotherUsersRecommendation()
+    {
+        var (_, aliceEmail) = await SeedUserWithLedgerAsync();
+        var (_, bobEmail) = await SeedUserWithLedgerAsync();
+        var bob = await SignedInAsync(bobEmail);
+        Assert.Equal(HttpStatusCode.OK, (await bob.PostAsJsonAsync(Url, Consented)).StatusCode);
+        var alice = await SignedInAsync(aliceEmail);
+
+        var response = await alice.GetAsync(LatestUrl);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     /// <summary>Income, rent and food last month: enough for three or more rule candidates.</summary>

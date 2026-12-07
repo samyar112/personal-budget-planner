@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import HealthScoreCard from "../components/HealthScoreCard";
 import { LivePayloadReview } from "../components/AiPayloadReview";
 import { useAuth } from "../auth/authContext";
 import { ApiError } from "../api/auth";
-import { generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
+import { fetchLatestTips, generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
 import { formatMoney } from "../api/transactions";
 
 type Settled =
@@ -52,17 +52,42 @@ function sourceLabel(result: AiTipsResponse): string {
 
 /**
  * AI recommendations. The button opens a review of the user's own payload; nothing is sent until they choose
- * Go ahead there, and that choice is the consent. It lasts for the visit: with results on screen, Refresh sends
- * straight away; after a reload or a failed attempt the review shows again. Rules choose each tip from the user's
- * own figures, the AI rewords them, and every number it writes is checked, with standard wording as the fallback.
+ * Go ahead there, and that choice is the consent. It lasts while the page stays open: after Go ahead, Refresh
+ * sends straight away; after leaving the page, a reload or a failed attempt the review shows again. The last
+ * recommendation is loaded from the API on arrival, which sends nothing and so is not consent. Rules choose each tip
+ * from the user's own figures, the AI rewords them, and every number it writes is checked, with standard wording as
+ * the fallback.
  */
 const Insights = () => {
   const { recheck } = useAuth();
   const [state, setState] = useState<State>({ status: "idle" });
+  const [consented, setConsented] = useState(false);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLatestTips()
+      .then((latest) => {
+        // Only fill an empty card: if the user has already pressed the button, their action wins.
+        if (cancelled || !latest) return;
+        setState((current) => (current.status === "idle" ? { status: "ready", result: latest } : current));
+      })
+      .catch(() => {
+        // Not being able to show old tips is not worth an error; the button still works.
+      })
+      .finally(() => {
+        if (!cancelled) setRestored(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const review = () => {
     if (state.status !== "reviewing" && state.status !== "loading") setState({ status: "reviewing", previous: state });
   };
   const generate = async () => {
+    setConsented(true);
     setState({ status: "loading" });
     try {
       setState({ status: "ready", result: await generateTips() });
@@ -97,7 +122,7 @@ const Insights = () => {
             <button
               type="button"
               className="btn btn-primary text-nav"
-              onClick={state.status === "ready" ? () => void generate() : review}
+              onClick={state.status === "ready" && consented ? () => void generate() : review}
               disabled={state.status === "loading" || state.status === "reviewing"}
             >
               {state.status === "loading" && (
@@ -135,7 +160,7 @@ const Insights = () => {
             />
           )}
 
-          {state.status === "idle" && (
+          {state.status === "idle" && restored && (
             <p className="card-section-sub mb-0">No recommendations yet. Press the button to get yours.</p>
           )}
 
