@@ -52,8 +52,9 @@ function sourceLabel(result: AiTipsResponse): string {
 
 /**
  * AI recommendations. The button opens a review of the user's own payload; nothing is sent until they choose
- * Go ahead there, and that choice is the consent. Rules choose each tip from the user's own figures, the AI rewords
- * them, and every number it writes is checked, with standard wording as the fallback.
+ * Go ahead there, and that choice is the consent. It lasts for the visit: with results on screen, Refresh sends
+ * straight away; after a reload or a failed attempt the review shows again. Rules choose each tip from the user's
+ * own figures, the AI rewords them, and every number it writes is checked, with standard wording as the fallback.
  */
 const Insights = () => {
   const { recheck } = useAuth();
@@ -96,7 +97,7 @@ const Insights = () => {
             <button
               type="button"
               className="btn btn-primary text-nav"
-              onClick={review}
+              onClick={state.status === "ready" ? () => void generate() : review}
               disabled={state.status === "loading" || state.status === "reviewing"}
             >
               {state.status === "loading" && (
