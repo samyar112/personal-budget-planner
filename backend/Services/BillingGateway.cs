@@ -38,18 +38,25 @@ public sealed class StripeBillingGateway(IOptions<StripeOptions> options) : IBil
     public async Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, CancellationToken cancellationToken)
     {
         var session = await new Stripe.Checkout.SessionService(_client).CreateAsync(
-            new Stripe.Checkout.SessionCreateOptions
-            {
-                Mode = "subscription",
-                Customer = customerId,
-                ClientReferenceId = userId.ToString(),
-                LineItems = [new Stripe.Checkout.SessionLineItemOptions { Price = _options.PriceId, Quantity = 1 }],
-                SuccessUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=success",
-                CancelUrl = $"{_options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=cancelled",
-            },
+            BuildCheckoutOptions(_options, customerId, userId),
             cancellationToken: cancellationToken);
         return session.Url;
     }
+
+    /// <summary>The Checkout session request, kept separate so tests can check it without calling Stripe.</summary>
+    public static Stripe.Checkout.SessionCreateOptions BuildCheckoutOptions(
+        StripeOptions options, string customerId, Guid userId) => new()
+    {
+        Mode = "subscription",
+        Customer = customerId,
+        ClientReferenceId = userId.ToString(),
+        // Card only, which turns Stripe Link off: Link remembers whoever last used it in this browser and would show
+        // that person's email and saved card to the next user of a shared computer.
+        AllowedPaymentMethodTypes = ["card"],
+        LineItems = [new Stripe.Checkout.SessionLineItemOptions { Price = options.PriceId, Quantity = 1 }],
+        SuccessUrl = $"{options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=success",
+        CancelUrl = $"{options.FrontendBaseUrl.TrimEnd('/')}/accounts?checkout=cancelled",
+    };
 
     public async Task<string> CreatePortalUrlAsync(string customerId, CancellationToken cancellationToken)
     {
