@@ -42,6 +42,32 @@ public sealed class AiController(AiPayloadBuilder payloadBuilder, AiTipsService 
     }
 
     /// <summary>
+    /// The caller's newest recommendation as it was generated, so Insights can show it again after the user
+    /// leaves the page. Nothing is sent to any AI provider. 204 when there is none yet. Marked no-store, like the
+    /// tips themselves, because it holds the caller's own figures.
+    /// </summary>
+    [HttpGet("tips/latest")]
+    [ProducesResponseType<AiTipsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AiTipsResponse>> LatestTips(CancellationToken cancellationToken)
+    {
+        var subject =
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!Guid.TryParse(subject, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        var latest = await tipsService.LatestAsync(userId, DateTime.UtcNow, cancellationToken);
+        return latest is null ? NoContent() : Ok(latest);
+    }
+
+    /// <summary>
     /// Sends the previewed payload for tips. <c>Consent</c> must be true: this press is the user's agreement to
     /// send it. Refused with 422 when the privacy check finds anything, so nothing leaves the API; 429 past the
     /// daily limit; 402 once the free trial has ended without a subscription. A model that is off, down or wrong still returns 200

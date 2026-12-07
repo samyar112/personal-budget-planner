@@ -68,6 +68,19 @@ export type AiTipsResponse = {
   createdAt: string;
 };
 
+/** The newest stored recommendation, or null before the first one. Nothing is sent to any AI provider. */
+export async function fetchLatestTips(): Promise<AiTipsResponse | null> {
+  const response = await apiFetch("/api/ai/tips/latest");
+  if (response.status === 204) {
+    return null;
+  }
+  if (response.ok) {
+    return (await response.json()) as AiTipsResponse;
+  }
+
+  throw new ApiError("Could not load your last recommendations.", response.status);
+}
+
 /** Sends the previewed payload for tips. Calling this is the user's consent to send it. */
 export async function generateTips(): Promise<AiTipsResponse> {
   const response = await apiFetch("/api/ai/tips", {

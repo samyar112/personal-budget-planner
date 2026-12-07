@@ -72,17 +72,39 @@ public sealed class AiTipsService(
         await db.SaveChangesAsync(cancellationToken);
 
         return new TipsResult(TipsOutcome.Generated, new AiTipsResponse(
-            source switch
-            {
-                TipSource.Ai => AiTips.SourceAi,
-                TipSource.Mixed => AiTips.SourceMixed,
-                _ => AiTips.SourceTemplate,
-            },
+            SourceName(source),
             modelName,
             tips,
             AiTips.DataGaps(built.Payload),
             row.CreatedAt));
     }
+
+    /// <summary>
+    /// The caller's newest stored recommendation, or null if they have none. Read only: nothing is sent to the
+    /// model. Data gaps are not stored, so they are worked out from today's payload.
+    /// </summary>
+    public async Task<AiTipsResponse?> LatestAsync(Guid userId, DateTime now, CancellationToken cancellationToken)
+    {
+        var row = await db.AiRecommendations
+            .Where(recommendation => recommendation.UserId == userId)
+            .OrderByDescending(recommendation => recommendation.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var tips = JsonSerializer.Deserialize<List<AiTip>>(row.TipsJson, JsonSerializerOptions.Web) ?? [];
+        var built = await payloadBuilder.BuildAsync(userId, DateOnly.FromDateTime(now), cancellationToken);
+        return new AiTipsResponse(SourceName(row.Source), row.Model, tips, AiTips.DataGaps(built.Payload), row.CreatedAt);
+    }
+
+    private static string SourceName(TipSource source) => source switch
+    {
+        TipSource.Ai => AiTips.SourceAi,
+        TipSource.Mixed => AiTips.SourceMixed,
+        _ => AiTips.SourceTemplate,
+    };
 
     /// <summary>
     /// The model's checked tips topped up with templates, and the model's name; or the templates and null when
