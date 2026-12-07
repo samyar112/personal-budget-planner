@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/authContext";
 import { BRAND_NAME } from "../components/BrandName";
 import AmbientBackground from "../components/AmbientBackground";
 import AuthDialog from "../components/auth/AuthDialog";
@@ -13,7 +14,7 @@ import "./Landing.css";
 
 /**
  * Public landing page: hero, feature blocks and footer. Every Log in / Create account
- * button opens AuthDialog, which owns the auth form.
+ * button opens AuthDialog, which owns the auth form. A signed-in visitor is sent to /home.
  */
 const Landing = () => {
   const location = useLocation();
@@ -43,6 +44,18 @@ const Landing = () => {
     setAuthMode(mode);
     setAuthOpen(true);
   };
+
+  // A signed-in visitor wants the app, not the marketing page. Wait for the session check so the landing page
+  // does not flash first; replace keeps Back from bouncing between / and /home.
+  const { status } = useAuth().state;
+  if (status === "loading") {
+    return (
+      <div className="d-flex min-vh-100 align-items-center justify-content-center text-body-brand">
+        Checking session…
+      </div>
+    );
+  }
+  if (status === "signedIn") return <Navigate to="/home" replace />;
 
   return (
     <div className="landing-page">
