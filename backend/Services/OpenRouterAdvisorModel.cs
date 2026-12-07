@@ -65,7 +65,6 @@ public sealed class OpenRouterAdvisorModel(HttpClient http, IOptions<AiAdvisorOp
             // nothing. Low effort, with the reasoning left out of the reply, fits comfortably.
             ["max_tokens"] = 2000,
             ["reasoning"] = new JsonObject { ["effort"] = "low", ["exclude"] = true },
-            ["provider"] = new JsonObject { ["data_collection"] = "deny" },
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
