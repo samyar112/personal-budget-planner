@@ -68,3 +68,43 @@ export async function setUserActive(id: string, active: boolean): Promise<void> 
     response.status,
   );
 }
+
+/** One unhandled server error. Path only: the query string was never stored. */
+export type AdminError = {
+  id: string;
+  /** ISO time, UTC. */
+  occurredAt: string;
+  traceId: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  exceptionType: string;
+  message: string;
+  stackTrace: string;
+  userId: string | null;
+};
+
+export type AdminErrorList = {
+  items: AdminError[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+/** One page of logged server errors, newest first. The API keeps 30 days. */
+export async function fetchAdminErrors(options: { page: number; pageSize?: number }): Promise<AdminErrorList> {
+  const params = new URLSearchParams({
+    page: String(options.page),
+    pageSize: String(options.pageSize ?? 50),
+  });
+
+  const response = await apiFetch(`/api/admin/errors?${params}`);
+  if (response.ok) {
+    return (await response.json()) as AdminErrorList;
+  }
+
+  throw new ApiError(
+    await messageFrom(response, "Could not load the error log. Please try again."),
+    response.status,
+  );
+}
