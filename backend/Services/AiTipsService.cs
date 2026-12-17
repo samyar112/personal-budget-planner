@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using backend.Data;
 using backend.DTOs;
 using backend.Models;
@@ -20,9 +19,8 @@ public enum TipsOutcome
 public sealed record TipsResult(TipsOutcome Outcome, AiTipsResponse? Response = null);
 
 /// <summary>
-/// Builds the payload, refuses if the privacy check did not pass, asks the model to reword the rule-chosen tips,
-/// validates the reply, and falls back to template text whenever the model is off, fails or is wrong. Every
-/// generation is stored, which is both the consent record and the daily-limit count.
+/// Builds the payload, refuses if the privacy check did not pass, asks the model to analyse it, checks the reply
+/// and returns "unavailable" whenever the model is off, fails or is wrong. Every generation is stored, which is both the consent record and the daily-limit count.
 /// </summary>
 public sealed class AiTipsService(
     AppDbContext db,
@@ -49,11 +47,10 @@ public sealed class AiTipsService(
         }
 
         var payloadJson = PayloadPrivacyValidator.Serialize(built.Payload);
-        var candidates = AiTips.Candidates(built.Payload);
-        var (tips, modelName) = await AskModelAsync(payloadJson, candidates, cancellationToken);
-        var aiCount = tips.Count(tip => tip.Source == AiTips.SourceAi);
-        var source = aiCount == 0 ? TipSource.Template : aiCount == tips.Count ? TipSource.Ai : TipSource.Mixed;
-        if (source == TipSource.Template)
+        var (analysis, modelName) = await AskModelAsync(payloadJson, built.Payload, cancellationToken);
+        var source = analysis is null ? TipSource.Template : TipSource.Ai;
+        var tips = analysis?.Tips ?? [];
+        if (analysis is null)
         {
             modelName = null;
         }
@@ -65,15 +62,17 @@ public sealed class AiTipsService(
             PromptVersion = AiTips.PromptVersion,
             Source = source,
             Model = modelName,
-            TipsJson = JsonSerializer.Serialize(tips, JsonSerializerOptions.Web),
+            TipsJson = JsonSerializer.Serialize(
+                new StoredAnalysis(analysis?.Summary, tips), JsonSerializerOptions.Web),
             CreatedAt = now,
         };
         db.AiRecommendations.Add(row);
         await db.SaveChangesAsync(cancellationToken);
 
         return new TipsResult(TipsOutcome.Generated, new AiTipsResponse(
-            SourceName(source),
+            SourceName(source, tips.Count),
             modelName,
+            analysis?.Summary,
             tips,
             AiTips.DataGaps(built.Payload),
             row.CreatedAt));
@@ -94,68 +93,68 @@ public sealed class AiTipsService(
             return null;
         }
 
-        var tips = JsonSerializer.Deserialize<List<AiTip>>(row.TipsJson, JsonSerializerOptions.Web) ?? [];
+        var (summary, tips) = ReadStored(row.TipsJson);
         var built = await payloadBuilder.BuildAsync(userId, DateOnly.FromDateTime(now), cancellationToken);
-        return new AiTipsResponse(SourceName(row.Source), row.Model, tips, AiTips.DataGaps(built.Payload), row.CreatedAt);
+        return new AiTipsResponse(
+            SourceName(row.Source, tips.Count), row.Model, summary, tips, AiTips.DataGaps(built.Payload), row.CreatedAt);
     }
 
-    private static string SourceName(TipSource source) => source switch
+    private sealed record StoredAnalysis(string? Summary, IReadOnlyList<AiTip> Tips);
+
+    /// <summary>The stored analysis. Rows from before the model wrote the analysis hold a plain list of tips.</summary>
+    private static (string? Summary, IReadOnlyList<AiTip> Tips) ReadStored(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind == JsonValueKind.Array)
+        {
+            return (null, JsonSerializer.Deserialize<List<AiTip>>(json, JsonSerializerOptions.Web) ?? []);
+        }
+
+        var stored = JsonSerializer.Deserialize<StoredAnalysis>(json, JsonSerializerOptions.Web);
+        return (stored?.Summary, stored?.Tips ?? []);
+    }
+
+    /// <summary>An empty result is "unavailable" only when nothing is stored for it; old rows keep their label.</summary>
+    private static string SourceName(TipSource source, int tipCount) => source switch
     {
         TipSource.Ai => AiTips.SourceAi,
-        TipSource.Mixed => AiTips.SourceMixed,
-        _ => AiTips.SourceTemplate,
+        TipSource.Mixed => "mixed",
+        _ => tipCount == 0 ? AiTips.SourceUnavailable : "template",
     };
 
     /// <summary>
-    /// The model's checked tips topped up with templates, and the model's name; or the templates and null when
-    /// the model is off or failed.
+    /// The model's checked analysis and its name, or null and null when there is nothing to analyse yet, the model
+    /// is off or failed, or nothing it wrote passed the check.
     /// </summary>
-    private async Task<(IReadOnlyList<AiTip> Tips, string? Model)> AskModelAsync(
+    private async Task<(AiAnalysis? Analysis, string? Model)> AskModelAsync(
         string payloadJson,
-        IReadOnlyList<TipCandidate> candidates,
+        AiPayload payload,
         CancellationToken cancellationToken)
     {
-        var templates = AiTips.Templates(candidates);
-        if (candidates.Count == 0 || !model.IsConfigured)
+        if (payload.Coverage.MonthsComplete == 0 || !model.IsConfigured)
         {
-            return (templates, null);
+            return (null, null);
         }
-
-        // Only the payload (already checked) and our own wording built from it leave the API.
-        var userContent = new JsonObject
-        {
-            ["payload"] = JsonNode.Parse(payloadJson),
-            ["candidates"] = new JsonArray(candidates
-                .Select(candidate => (JsonNode)new JsonObject
-                {
-                    ["id"] = candidate.Id,
-                    ["title"] = candidate.Title,
-                    ["text"] = candidate.Text,
-                })
-                .ToArray()),
-        }.ToJsonString();
 
         try
         {
-            var reply = await model.CompleteAsync(AiTips.SystemPrompt, userContent, cancellationToken);
-            var validated = AiTips.Validate(reply.Content, candidates);
-            var combined = AiTips.Combine(validated, candidates);
-            if (validated.Count < combined.Count)
+            // Only the payload (already checked) leaves the API.
+            var reply = await model.CompleteAsync(AiTips.SystemPrompt, payloadJson, cancellationToken);
+            var analysis = AiTips.Validate(reply.Content, AiTips.AllowedNumbers(payload));
+            if (analysis is null)
             {
-                logger.LogWarning(
-                    "AI tips reply from {Model}: {Rejected} of {Shown} tips use template wording.",
-                    reply.Model, combined.Count - validated.Count, combined.Count);
+                logger.LogWarning("AI analysis reply from {Model} did not pass the output check.", reply.Model);
             }
 
-            return (combined, reply.Model);
+            return analysis is null ? (null, null) : (analysis, reply.Model);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested
             && exception is AdvisorModelException or HttpRequestException or TaskCanceledException)
         {
             // TaskCanceledException here is the HttpClient timeout, not the caller leaving.
-            logger.LogWarning("AI tips call failed ({Reason}); showing templates.", exception.GetType().Name);
+            logger.LogWarning("AI analysis call failed ({Reason}).", exception.GetType().Name);
         }
 
-        return (templates, null);
+        return (null, null);
     }
 }

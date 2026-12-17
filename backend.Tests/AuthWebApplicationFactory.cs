@@ -189,7 +189,7 @@ public sealed class FakeBillingGateway : IBillingGateway
 }
 
 /// <summary>
-/// Stands in for the AI provider. By default it echoes the first three candidates' own wording, which is
+/// Stands in for the AI provider. By default it returns an analysis built from the payload alone, which is
 /// always valid. A test can set <see cref="Reply"/> to return something else, or <see cref="Fail"/> to throw
 /// the way an outage or a withdrawn free model does. Every user message is kept for privacy assertions.
 /// </summary>
@@ -223,16 +223,26 @@ public sealed class FakeAdvisorModel : IAdvisorModel
         Fail = false;
     }
 
+    /// <summary>A valid analysis written from the payload alone, with only numbers the payload holds.</summary>
     public static string Echo(string userContent)
     {
-        var candidates = System.Text.Json.Nodes.JsonNode.Parse(userContent)!["candidates"]!.AsArray();
-        var tips = candidates.Take(3).Select(candidate => new
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(userContent)!;
+        decimal Metric(string id) =>
+            payload["metrics"]!.AsArray().Single(metric => metric!["id"]!.GetValue<string>() == id)!["value"]!.GetValue<decimal>();
+
+        var top = payload["categories"]!.AsArray().First()!;
+        var money = System.Globalization.CultureInfo.InvariantCulture;
+        var analysis = new
         {
-            candidateId = candidate!["id"]!.GetValue<string>(),
-            title = candidate["title"]!.GetValue<string>(),
-            text = candidate["text"]!.GetValue<string>(),
-        });
-        return System.Text.Json.JsonSerializer.Serialize(new { tips });
+            summary = $"You earn about ${Metric("income_monthly_mean").ToString("#,0.00", money)} a month and spend about ${Metric("spending_monthly_mean").ToString("#,0.00", money)}.",
+            insights = new[]
+            {
+                new { title = "Where the money goes", text = $"{top["code"]!.GetValue<string>()} is about ${top["monthlyMean"]!.GetValue<decimal>().ToString("#,0.00", money)} a month." },
+                new { title = "Your savings rate", text = $"You keep about {(Metric("savings_rate") * 100m).ToString("0.0", money)}% of your income." },
+                new { title = "Left over", text = $"About ${Metric("net_cash_flow_mean").ToString("#,0.00", money)} is left each month." },
+            },
+        };
+        return System.Text.Json.JsonSerializer.Serialize(analysis);
     }
 }
 
