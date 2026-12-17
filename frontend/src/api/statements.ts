@@ -95,3 +95,16 @@ export async function setStatementIncluded(id: string, includeInInsights: boolea
     response.status,
   );
 }
+
+/** Removes a statement account and every row imported into it. */
+export async function removeStatement(id: string): Promise<void> {
+  const response = await apiFetch(`/api/statements/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (response.ok) {
+    return;
+  }
+
+  throw new ApiError(
+    response.status === 404 ? "This statement is already gone." : "Could not remove this statement. Try again.",
+    response.status,
+  );
+}
