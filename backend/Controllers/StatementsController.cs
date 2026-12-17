@@ -222,6 +222,41 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
         return Ok(AccountResponse(account, dates, linkedMasks));
     }
 
+    /// <summary>
+    /// Removes a statement account and every row imported into it. Only that account goes: linked-bank rows and
+    /// other statement accounts are untouched. Someone else's account, or one that is not a statement account,
+    /// is 404. Uploading the same statement afterwards imports it again.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Remove(Guid id, CancellationToken cancellationToken)
+    {
+        if (CallerId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+
+        var account = await db.Accounts.FirstOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.UserId == userId && candidate.Source == AccountSource.Statement,
+            cancellationToken);
+        if (account is null)
+        {
+            return NotFound();
+        }
+
+        // Transaction.Account is NoAction, so the rows go first, in the same save.
+        var rows = await db.Transactions
+            .Where(transaction => transaction.UserId == userId && transaction.AccountId == id)
+            .ToListAsync(cancellationToken);
+        db.Transactions.RemoveRange(rows);
+        db.Accounts.Remove(account);
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     private IQueryable<Account> StatementAccounts(Guid userId) =>
         db.Accounts
             .AsNoTracking()

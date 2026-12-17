@@ -3,6 +3,7 @@ import { ApiError } from "../api/auth";
 import {
   fetchStatement,
   fetchStatementAccounts,
+  removeStatement,
   setStatementIncluded,
   uploadStatement,
   type StatementAccount,
@@ -43,6 +44,8 @@ const StatementsSection = ({ onChanged }: { onChanged?: () => void }) => {
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "danger"; text: string } | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const onToggle = async (account: StatementAccount) => {
@@ -68,6 +71,26 @@ const StatementsSection = ({ onChanged }: { onChanged?: () => void }) => {
       });
     } finally {
       setSwitching(false);
+    }
+  };
+
+  const onRemove = async (account: StatementAccount) => {
+    setRemoving(true);
+    setNotice(null);
+    try {
+      await removeStatement(account.id);
+      setNotice({ kind: "success", text: `Removed ${account.name} and its ${account.transactionCount} transactions.` });
+      setSelected(null);
+      setConfirmingRemove(false);
+      setRefresh((n) => n + 1);
+      onChanged?.();
+    } catch (err) {
+      setNotice({
+        kind: "danger",
+        text: err instanceof ApiError ? err.message : "Could not remove this statement. Try again.",
+      });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -206,7 +229,10 @@ const StatementsSection = ({ onChanged }: { onChanged?: () => void }) => {
               style={{ maxWidth: 360 }}
               aria-label="Statement account"
               value={selected ?? ""}
-              onChange={(event) => setSelected(event.target.value)}
+              onChange={(event) => {
+                setSelected(event.target.value);
+                setConfirmingRemove(false);
+              }}
             >
               {list.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -227,6 +253,38 @@ const StatementsSection = ({ onChanged }: { onChanged?: () => void }) => {
             {detail.status === "ready" && (
               <>
                 <StatementInclusion account={detail.detail.account} switching={switching} onToggle={onToggle} />
+
+                <div className="mb-3">
+                  {confirmingRemove ? (
+                    <div className="d-flex flex-wrap gap-2 align-items-center">
+                      <span>
+                        Remove {detail.detail.account.name} and its {detail.detail.account.transactionCount}{" "}
+                        transactions? This cannot be undone.
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        disabled={removing}
+                        onClick={() => void onRemove(detail.detail.account)}
+                      >
+                        {removing && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}
+                        Yes, remove
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-dark"
+                        disabled={removing}
+                        onClick={() => setConfirmingRemove(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setConfirmingRemove(true)}>
+                      Remove statement
+                    </button>
+                  )}
+                </div>
 
                 <div className="d-flex flex-wrap gap-4 mb-3">
                   <div>

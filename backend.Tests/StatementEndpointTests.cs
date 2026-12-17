@@ -38,6 +38,14 @@ namespace backend.Tests;
  * 16. Including another user's statement account, or a non-statement account, returns 404.
  * 17. A statement whose last four digits match a linked bank account cannot be included (409).
  * 18. The list reports months covered and the months missing between the first and last row.
+ * 19. Parser, U.S. Bank layout: year comes from the statement period, trailing minus is money out, sections
+ *     and totals are handled, continuation lines and balance rows are not read as transactions.
+ * 20. Parser, U.S. Bank layout: a period that crosses New Year gives December rows the earlier year.
+ * 21. Parser, U.S. Bank layout: no period or no account number is rejected.
+ * 22. Deleting a statement account removes it and its rows only; the caller's other accounts and rows stay.
+ * 23. Deleting another user's statement account, or a non-statement account, returns 404 and changes nothing;
+ *     without a session it returns 401.
+ * 24. After a delete, uploading the same statement imports it again.
  */
 public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -445,6 +453,132 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
         Assert.False(account.MatchesLinkedAccount);
         Assert.Equal(3, account.MonthsCovered);
         Assert.Equal([new CalendarMonth(2026, 9)], account.MissingMonths);
+    }
+
+    private static readonly string[] UsBankText =
+    [
+        "U.S. Bank National Association Account Number 1-234-5678-4827",
+        "Statement Period:",
+        "Sep 15, 2026",
+        "through",
+        "Oct 14, 2026",
+        "Beginning Balance on Sep 15 $ 100.00",
+        "Deposits / Credits",
+        "Date Description of Transaction Ref Number Amount",
+        "Sep 30 Electronic Deposit From ACME PAYROLL 1234567890 $ 1,500.00",
+        "REF=123456789012345A01 ACME CORP 1234567890",
+        "Total Deposits / Credits $ 1,500.00",
+        "Card Withdrawals",
+        "Card Number: xxxx-xxxx-xxxx-9999",
+        "Date Description of Transaction Ref Number Amount",
+        "Oct 3 Debit Purchase - VISA On 092926 CORNER CAFE 1234567890 4.50-",
+        "Oct 14 Debit Purchase - VISA On 101326 BOOK SHOP 1234567890 $ 12.00-",
+        "Total Card Withdrawals $ 16.50-",
+        "Balance Summary",
+        "Date Ending Balance Date Ending Balance",
+        "Sep 30 1,600.00 Oct 3 1,595.50",
+    ];
+
+    [Fact]
+    public void Parser_UsBankLayout_ReadsRowsWithYearFromPeriodAndSignFromTrailingMinus()
+    {
+        var parsed = StatementParser.ParseText(UsBankText);
+
+        Assert.Equal("4827", parsed.Mask);
+        Assert.Equal(
+            [
+                new StatementLine(new DateOnly(2026, 9, 30), "Electronic Deposit From ACME PAYROLL", 1500m),
+                new StatementLine(new DateOnly(2026, 10, 3), "Debit Purchase - VISA On 092926 CORNER CAFE", -4.5m),
+                new StatementLine(new DateOnly(2026, 10, 14), "Debit Purchase - VISA On 101326 BOOK SHOP", -12m),
+            ],
+            parsed.Lines);
+    }
+
+    [Fact]
+    public void Parser_UsBankLayout_PeriodAcrossNewYear_GivesDecemberTheEarlierYear()
+    {
+        var parsed = StatementParser.ParseText(
+        [
+            "U.S. Bank National Association Account Number 1-234-5678-4827",
+            "Dec 15, 2026 through Jan 14, 2027",
+            "Date Description of Transaction Ref Number Amount",
+            "Dec 28 Debit Purchase - VISA On 122726 SHOP 1234567890 5.00-",
+            "Jan 2 Electronic Deposit From ACME 1234567890 50.00",
+        ]);
+
+        Assert.Equal([new DateOnly(2026, 12, 28), new DateOnly(2027, 1, 2)], parsed.Lines.Select(line => line.Date));
+    }
+
+    [Fact]
+    public void Parser_UsBankLayout_WithoutPeriodOrAccountNumber_IsRejected()
+    {
+        var noPeriod = UsBankText.Where(line => !line.Contains("through") && !line.Contains("2026")).ToList();
+        var noAccount = UsBankText.Select(line => line.Replace("Account Number 1-234-5678-4827", "")).ToList();
+
+        Assert.Throws<StatementRejectedException>(() => StatementParser.ParseText(noPeriod));
+        Assert.Throws<StatementRejectedException>(() => StatementParser.ParseText(noAccount));
+    }
+
+    [Fact]
+    public async Task Delete_RemovesTheStatementAccountAndItsRowsOnly()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        var uploaded = (await (await UploadAsync(client, Statement("1234", ("10/01/2026", "STARBUCKS", "-5.00"), ("10/02/2026", "RENT", "-9.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>())!;
+        var other = (await (await UploadAsync(client, Statement("5678", ("10/01/2026", "DELI", "-7.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>())!;
+        var checking = await AddAccountAsync(userId, "Checking");
+        await AddRowAsync(userId, checking, -3m, Today, "Food", "Plaid row");
+
+        var response = await client.DeleteAsync($"/api/statements/{uploaded.AccountId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.Accounts.AnyAsync(account => account.Id == uploaded.AccountId));
+        Assert.False(await db.Transactions.AnyAsync(row => row.AccountId == uploaded.AccountId));
+        Assert.Equal(2, await db.Transactions.CountAsync(row => row.UserId == userId));
+        Assert.True(await db.Accounts.AnyAsync(account => account.Id == other.AccountId));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/statements/{uploaded.AccountId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_OtherUsersOrNonStatementAccountOrNoSession_ChangesNothing()
+    {
+        var (_, ownerEmail) = await SeedUserAsync();
+        var owner = await SignedInAsync(ownerEmail);
+        var uploaded = (await (await UploadAsync(owner, Statement("1357", ("10/01/2026", "STARBUCKS", "-5.00"))))
+            .Content.ReadFromJsonAsync<StatementUploadResponse>())!;
+
+        var (intruderId, intruderEmail) = await SeedUserAsync();
+        var checking = await AddAccountAsync(intruderId, "Checking");
+        var intruder = await SignedInAsync(intruderEmail);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await intruder.DeleteAsync($"/api/statements/{uploaded.AccountId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await intruder.DeleteAsync($"/api/statements/{checking}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().DeleteAsync($"/api/statements/{uploaded.AccountId}")).StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.Accounts.AnyAsync(account => account.Id == uploaded.AccountId));
+        Assert.True(await db.Accounts.AnyAsync(account => account.Id == checking));
+        Assert.Equal(1, await db.Transactions.CountAsync(row => row.AccountId == uploaded.AccountId));
+    }
+
+    [Fact]
+    public async Task Delete_ThenUploadingTheSameStatement_ImportsItAgain()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        var pdf = Statement("2468", ("10/01/2026", "STARBUCKS", "-5.00"));
+        var first = (await (await UploadAsync(client, pdf)).Content.ReadFromJsonAsync<StatementUploadResponse>())!;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/statements/{first.AccountId}")).StatusCode);
+        var again = (await (await UploadAsync(client, pdf)).Content.ReadFromJsonAsync<StatementUploadResponse>())!;
+
+        Assert.Equal(1, again.Imported);
+        Assert.Equal(1, await CountRowsAsync(userId));
     }
 
     private async Task<Dictionary<string, string>> SnapshotAsync(HttpClient client, Guid userId, string[] endpoints)
