@@ -4,8 +4,7 @@ import HealthScoreCard from "../components/HealthScoreCard";
 import { LivePayloadReview } from "../components/AiPayloadReview";
 import { useAuth } from "../auth/authContext";
 import { ApiError } from "../api/auth";
-import { fetchLatestTips, generateTips, type AiTipsResponse, type RoadmapStep } from "../api/ai";
-import { formatMoney } from "../api/transactions";
+import { fetchLatestTips, generateTips, type AiTipsResponse } from "../api/ai";
 
 type Settled =
   | { status: "idle" }
@@ -16,47 +15,16 @@ type Settled =
 /** `reviewing` keeps what was on screen before, so Cancel puts it back. */
 type State = Settled | { status: "reviewing"; previous: Settled } | { status: "loading" };
 
-/** "2028-05-01" to "May 2028", by splitting the string so no time zone can move the month. */
-function formatMonth(date: string): string {
-  const [year, month] = date.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-}
-
-const Roadmap = ({ steps }: { steps: RoadmapStep[] }) => (
-  <>
-    <ol className="roadmap" aria-label="Roadmap">
-      {steps.map((step) => (
-        <li key={step.label}>
-          <span className="roadmap__label">{step.label}</span>
-          <span className="roadmap__amount">
-            {formatMoney(step.amount)}
-            {step.per === "month" ? "/mo" : ""}
-            {step.by && <> · by {formatMonth(step.by)}</>}
-          </span>
-        </li>
-      ))}
-    </ol>
-    {steps.some((step) => step.by) && (
-      <span className="roadmap__note">Dates assume your current monthly average holds.</span>
-    )}
-  </>
-);
-
 function sourceLabel(result: AiTipsResponse): string {
-  if (result.source === "template") return "Standard wording";
-  const standard = result.tips.filter((tip) => tip.source === "template").length;
-  return standard === 0
-    ? "Worded by AI · numbers checked"
-    : `Worded by AI · numbers checked · ${standard} in standard wording`;
+  return result.source === "ai" ? "Written by AI · numbers checked" : "Standard wording";
 }
 
 /**
  * AI recommendations. The button opens a review of the user's own payload; nothing is sent until they choose
  * Go ahead there, and that choice is the consent. It lasts while the page stays open: after Go ahead, Refresh
  * sends straight away; after leaving the page, a reload or a failed attempt the review shows again. The last
- * recommendation is loaded from the API on arrival, which sends nothing and so is not consent. Rules choose each tip
- * from the user's own figures, the AI rewords them, and every number it writes is checked, with standard wording as
- * the fallback.
+ * recommendation is loaded from the API on arrival, which sends nothing and so is not consent. The AI writes the
+ * analysis from the anonymised figures, and every number it writes is checked against them.
  */
 const Insights = () => {
   const { recheck } = useAuth();
@@ -115,7 +83,7 @@ const Insights = () => {
             <div>
               <h4 className="mb-1">AI Recommendations</h4>
               <p className="card-section-sub mb-0">
-                Monthly steps sized from your own income and spending. You review the anonymised figures before
+                An analysis of your own income and spending. You review the anonymised figures before
                 anything is sent.
               </p>
             </div>
@@ -185,15 +153,17 @@ const Insights = () => {
 
           {state.status === "ready" && (
             <>
+              {state.result.summary && <p className="recommendation-summary">{state.result.summary}</p>}
               {state.result.tips.length === 0 ? (
-                <p className="card-section-sub mb-0">Not enough data for recommendations yet.</p>
+                <p className="card-section-sub mb-0">
+                  No analysis this time. Check the notes below, or try again later.
+                </p>
               ) : (
                 <ul className="recommendation-list">
                   {state.result.tips.map((tip) => (
                     <li key={tip.id}>
                       <span className="recommendation-title">{tip.title}</span>
                       <span className="recommendation-text">{tip.text}</span>
-                      {tip.steps.length > 0 && <Roadmap steps={tip.steps} />}
                     </li>
                   ))}
                 </ul>
@@ -204,7 +174,9 @@ const Insights = () => {
                 ))}
               </ul>
               <p className="recommendation-footer">
-                <span className="recommendation-source">{sourceLabel(state.result)}</span>
+                {state.result.tips.length > 0 && (
+                  <span className="recommendation-source">{sourceLabel(state.result)}</span>
+                )}
                 General information, not financial advice.
               </p>
             </>

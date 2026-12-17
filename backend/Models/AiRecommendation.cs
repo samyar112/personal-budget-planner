@@ -1,11 +1,13 @@
 namespace backend.Models;
 
+/// <summary>
+/// Stored as text, so the values stay. <c>Template</c> now means no analysis was shown (a row from before the model
+/// wrote the analysis holds template wording instead). <c>Mixed</c> is only on older rows.
+/// </summary>
 public enum TipSource
 {
     Ai,
     Template,
-
-    /// <summary>Some tips are the model's checked wording, the rest template text.</summary>
     Mixed,
 }
 
@@ -27,10 +29,10 @@ public class AiRecommendation
 
     public TipSource Source { get; set; }
 
-    /// <summary>The model that wrote the shown AI tips; null when every tip is template text.</summary>
+    /// <summary>The model that wrote the shown analysis; null when none was shown.</summary>
     public string? Model { get; set; }
 
-    /// <summary>The tips as shown. Derived from payload numbers and our own wording, so no identifying text.</summary>
+    /// <summary>The analysis as shown: <c>{summary, tips}</c> (older rows: a plain list of tips). Checked against the payload's numbers, so no identifying text.</summary>
     public required string TipsJson { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

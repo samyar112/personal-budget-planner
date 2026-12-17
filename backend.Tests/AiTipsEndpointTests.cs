@@ -15,18 +15,18 @@ namespace backend.Tests;
  * 2. An unverified user is refused with 403.
  * 3. Without consent returns 400; the model is not called and nothing is recorded.
  * 4. When the privacy check fails returns 422; the model is not called and nothing is recorded.
- * 5. A valid model reply returns 3-5 AI tips and records the model, prompt version and payload hash.
- * 6. A reply with a number the payload does not hold falls back to template tips.
- * 7. A provider failure falls back to template tips with 200.
- * 8. What is sent to the model holds no description or account name.
+ * 5. A valid model reply returns the AI summary and 3-5 insights and records the model, prompt version and payload hash.
+ * 6. A reply with a number the payload does not hold returns "unavailable" with 200; nothing is shown.
+ * 7. A provider failure returns "unavailable" with 200.
+ * 8. What is sent to the model is the payload alone: no description, account name or rule-chosen tip.
  * 9. Past the daily limit returns 429 and the model is not called.
- * 10. Another user's rows never reach the caller's request to the model.
- * 11. One invalid tip in the reply falls back to its own template; the others keep the AI wording ("mixed").
- * 12. The buffer tip carries its roadmap steps, and the steps are never sent to the model.
- * 13. /me reports no recommendations until the first completed tips call, then reports one.
- * 14. Latest with no recommendation returns 204.
- * 15. Latest returns the newest recommendation as it was generated, marked no-store, without calling the model.
- * 16. Latest never returns another user's recommendation.
+ * 10. A user with no complete month gets no analysis and the model is not called, whatever other users hold.
+ * 11. One invalid insight in the reply is dropped; the others and the summary stay.
+ * 12. /me reports no recommendations until the first completed tips call, then reports one.
+ * 13. Latest with no recommendation returns 204.
+ * 14. Latest returns the newest recommendation as it was generated, marked no-store, without calling the model.
+ * 15. Latest never returns another user's recommendation.
+ * 16. Latest still reads a recommendation stored in the earlier format (a plain list of tips).
  */
 public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -109,6 +109,7 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
         Assert.Equal("ai", body.Source);
         Assert.Equal(FakeAdvisorModel.ModelName, body.Model);
+        Assert.False(string.IsNullOrWhiteSpace(body.Summary));
         Assert.InRange(body.Tips.Count, 3, 5);
 
         using var scope = _factory.Services.CreateScope();
@@ -116,7 +117,7 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         var row = await db.AiRecommendations.SingleAsync(recommendation => recommendation.UserId == userId);
         Assert.Equal(TipSource.Ai, row.Source);
         Assert.Equal(FakeAdvisorModel.ModelName, row.Model);
-        Assert.Equal("tips.v1", row.PromptVersion);
+        Assert.Equal("tips.v2", row.PromptVersion);
         Assert.Matches("^[0-9a-f]{64}$", row.PayloadSha256);
     }
 
@@ -134,21 +135,21 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
     }
 
     [Fact]
-    public async Task Tips_WithInventedNumber_FallsBackToTemplates()
+    public async Task Tips_WithInventedNumber_ReturnsUnavailable()
     {
         var (userId, email) = await SeedUserWithLedgerAsync();
         var client = await SignedInAsync(email);
-        // Every digit becomes 9, so every tip holds a number the payload does not.
+        // Every digit becomes 9, so every insight holds a number the payload does not.
         _factory.Advisor.Reply = content => System.Text.RegularExpressions.Regex.Replace(FakeAdvisorModel.Echo(content), @"\d", "9");
 
         var response = await client.PostAsJsonAsync(Url, Consented);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
-        Assert.Equal("template", body.Source);
+        Assert.Equal("unavailable", body.Source);
         Assert.Null(body.Model);
-        Assert.InRange(body.Tips.Count, 3, 5);
-        Assert.All(body.Tips, tip => Assert.Equal("template", tip.Source));
+        Assert.Null(body.Summary);
+        Assert.Empty(body.Tips);
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -158,47 +159,29 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
     }
 
     [Fact]
-    public async Task Tips_WithOneInvalidTip_KeepsTheRestAsAi()
+    public async Task Tips_WithOneInvalidInsight_DropsOnlyThatOne()
     {
         var (_, email) = await SeedUserWithLedgerAsync();
         var client = await SignedInAsync(email);
-        // Invent a number in the first tip only.
         _factory.Advisor.Reply = content =>
         {
-            var echo = FakeAdvisorModel.Echo(content);
-            var first = echo.IndexOf('$');
-            return echo[..first] + "$9" + echo[(first + 1)..];
+            var node = System.Text.Json.Nodes.JsonNode.Parse(FakeAdvisorModel.Echo(content))!;
+            node["insights"]![0]!["text"] = "You spend $9,999 a month on food.";
+            return node.ToJsonString();
         };
 
         var response = await client.PostAsJsonAsync(Url, Consented);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
-        Assert.Equal("mixed", body.Source);
-        Assert.Equal(FakeAdvisorModel.ModelName, body.Model);
-        Assert.Equal(3, body.Tips.Count);
-        Assert.Equal(2, body.Tips.Count(tip => tip.Source == "ai"));
-        Assert.DoesNotContain(body.Tips, tip => tip.Text.Contains("$9", StringComparison.Ordinal));
+        Assert.Equal("ai", body.Source);
+        Assert.NotNull(body.Summary);
+        Assert.Equal(2, body.Tips.Count);
+        Assert.DoesNotContain(body.Tips, tip => tip.Text.Contains("9,999", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Tips_BufferRoadmap_IsReturned_ButNeverSentToTheModel()
-    {
-        var (_, email) = await SeedUserWithLedgerAsync();
-        var client = await SignedInAsync(email);
-        var before = _factory.Advisor.Requests.Count;
-
-        var body = (await (await client.PostAsJsonAsync(Url, Consented)).Content.ReadFromJsonAsync<AiTipsResponse>())!;
-
-        var buffer = body.Tips.Single(tip => tip.Id == "EMERGENCY_BUFFER");
-        Assert.Equal(4, buffer.Steps.Count);
-        var sent = _factory.Advisor.Requests.Skip(before).Single();
-        Assert.DoesNotContain("steps", sent, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("of spending\"", sent, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Tips_WhenProviderFails_FallsBackToTemplates()
+    public async Task Tips_WhenProviderFails_ReturnsUnavailable()
     {
         var (_, email) = await SeedUserWithLedgerAsync();
         var client = await SignedInAsync(email);
@@ -208,8 +191,8 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
-        Assert.Equal("template", body.Source);
-        Assert.InRange(body.Tips.Count, 3, 5);
+        Assert.Equal("unavailable", body.Source);
+        Assert.Empty(body.Tips);
     }
 
     [Fact]
@@ -225,6 +208,9 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         Assert.DoesNotContain("CORNER CAFE", sent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Jane", sent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(email, sent, StringComparison.OrdinalIgnoreCase);
+        // The payload alone: no rule-chosen candidates ride along.
+        Assert.DoesNotContain("candidates", sent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"metrics\"", sent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,9 +242,10 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
 
         var response = await alice.PostAsJsonAsync(Url, Consented);
 
-        // Alice has no rows, so there are no candidates and the model is never asked.
+        // Alice has no complete month, so there is nothing to analyse and the model is never asked.
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<AiTipsResponse>())!;
+        Assert.Equal("unavailable", body.Source);
         Assert.Empty(body.Tips);
         Assert.Equal(before, _factory.Advisor.Requests.Count);
     }
@@ -291,8 +278,9 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         Assert.Equal(second.CreatedAt, latest.CreatedAt);
         Assert.Equal(second.Source, latest.Source);
         Assert.Equal(second.Model, latest.Model);
-        Assert.Equal(second.Tips.Select(tip => (tip.Id, tip.Title, tip.Text, tip.Source, tip.Steps.Count)),
-            latest.Tips.Select(tip => (tip.Id, tip.Title, tip.Text, tip.Source, tip.Steps.Count)));
+        Assert.Equal(second.Summary, latest.Summary);
+        Assert.Equal(second.Tips.Select(tip => (tip.Id, tip.Title, tip.Text)),
+            latest.Tips.Select(tip => (tip.Id, tip.Title, tip.Text)));
         Assert.Equal(second.DataGaps, latest.DataGaps);
         Assert.Equal(before, _factory.Advisor.Requests.Count);
     }
@@ -311,7 +299,33 @@ public sealed class AiTipsEndpointTests : IClassFixture<AuthWebApplicationFactor
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    /// <summary>Income, rent and food last month: enough for three or more rule candidates.</summary>
+    [Fact]
+    public async Task Latest_ReadsARecommendationStoredInTheEarlierFormat()
+    {
+        var (userId, email) = await SeedUserWithLedgerAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AiRecommendations.Add(new AiRecommendation
+            {
+                UserId = userId,
+                PayloadSha256 = new string('a', 64),
+                PromptVersion = "tips.v1",
+                Source = TipSource.Mixed,
+                Model = "old/model",
+                TipsJson = "[{\"id\":\"EMERGENCY_BUFFER\",\"title\":\"Build a cash buffer\",\"text\":\"Put $100 aside.\",\"source\":\"template\",\"steps\":[]}]",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var latest = (await (await (await SignedInAsync(email)).GetAsync(LatestUrl)).Content.ReadFromJsonAsync<AiTipsResponse>())!;
+
+        Assert.Equal("mixed", latest.Source);
+        Assert.Null(latest.Summary);
+        Assert.Equal("Build a cash buffer", Assert.Single(latest.Tips).Title);
+    }
+
+    /// <summary>Income, rent and food last month: one complete month, enough for an analysis.</summary>
     private async Task<(Guid Id, string Email)> SeedUserWithLedgerAsync()
     {
         var (userId, email) = await SeedUserAsync();
