@@ -4,6 +4,8 @@ namespace backend.DTOs;
 /// One ledger row. <c>Amount</c> is signed: negative is money out. No user id is returned; the
 /// caller only ever sees their own rows. The account fields say which bank and account the row came from,
 /// so rows from several cards or banks can be told apart; <c>AccountMask</c> is the last four digits only.
+/// <c>SimilarCount</c> is how many of the caller's other rows a category change could also apply to; only the
+/// ledger list fills it in.
 /// </summary>
 public sealed record TransactionResponse(
     Guid Id,
@@ -16,7 +18,14 @@ public sealed record TransactionResponse(
     string? Subcategory = null,
     string? AccountName = null,
     string? Institution = null,
-    string? AccountMask = null);
+    string? AccountMask = null,
+    int? SimilarCount = null);
+
+/// <summary>The category the user picked for a row, and whether similar rows take it too.</summary>
+public sealed record ChangeCategoryRequest(string Category, bool ApplyToSimilar);
+
+/// <summary>How many ledger rows were changed, the chosen one included.</summary>
+public sealed record ChangeCategoryResponse(int Updated);
 
 public sealed record TransactionListResponse(
     IReadOnlyList<TransactionResponse> Items,

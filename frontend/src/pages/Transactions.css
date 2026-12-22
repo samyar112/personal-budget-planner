@@ -33,3 +33,17 @@
   gap: 12px;
   font-size: 0.875rem;
 }
+
+.transactions-category {
+  width: auto;
+  min-width: 190px;
+}
+
+.transactions-similar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+}

@@ -170,6 +170,7 @@ public sealed class PlaidSyncService(
                 && ids.Contains(row.ExternalId))
             .ToDictionaryAsync(row => row.ExternalId!, cancellationToken);
 
+        var rules = await CategoryRules.LoadAsync(db, userId, cancellationToken);
         int added = 0, modified = 0, removed = 0;
 
         foreach (var transactionId in changes.Removals)
@@ -221,8 +222,17 @@ public sealed class PlaidSyncService(
             // Plaid: positive is money out. Ledger: negative is money out.
             row.Amount = -transaction.Amount;
 
-            var category = TransactionCategorizer.Categorize(
-                transaction.CategoryPrimary, transaction.CategoryDetailed, transaction.MerchantName, transaction.Name, row.Amount);
+            if (row.CategoryChosenByUser)
+            {
+                continue;
+            }
+
+            var category = CategoryRules.Apply(
+                rules,
+                row.Description,
+                row.Amount,
+                TransactionCategorizer.Categorize(
+                    transaction.CategoryPrimary, transaction.CategoryDetailed, transaction.MerchantName, transaction.Name, row.Amount));
             row.Category = category.Category;
             row.Subcategory = category.Subcategory;
         }

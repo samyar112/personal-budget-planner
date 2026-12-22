@@ -43,6 +43,8 @@ namespace backend.Tests;
  * 29. A logo that is not valid base64, or a colour that is not #rrggbb, is dropped; each is judged on its own.
  * 30. A logo over the size cap is dropped.
  * 31. A bank Plaid has no branding for keeps a null logo and colour.
+ * 32. A category the user chose wins over Plaid's on new rows from the same payee, and a re-sync of the chosen
+ *     row keeps it, even after a later choice on a similar row changed the remembered one.
  */
 public sealed class PlaidSyncTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -614,6 +616,36 @@ public sealed class PlaidSyncTests : IClassFixture<AuthWebApplicationFactory>
     }
 
     private sealed record Link(Guid ItemId, Guid AccountId, string AccessToken, string PlaidItemId, string PlaidAccountId);
+
+    [Fact]
+    public async Task Sync_UserChoice_WinsOverPlaid_AndSurvivesResync()
+    {
+        var (userId, client, link) = await LinkedUserAsync(_factory);
+        PlaidTransaction Deli(string id, decimal amount, string name) =>
+            Txn(id, link.PlaidAccountId, amount, "2026-11-01", name, primary: "GENERAL_MERCHANDISE", detailed: "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE");
+        _factory.Plaid.EnqueueSync(link.AccessToken, Page("c1", added: [Deli("t-1", 8m, "CORNER DELI 1")]));
+        _factory.Plaid.EnqueueSync(link.AccessToken, Page("c2", added: [Deli("t-2", 9m, "CORNER DELI 2")]));
+        _factory.Plaid.EnqueueSync(link.AccessToken, Page("c3", modified: [Deli("t-1", 7m, "CORNER DELI 1")]));
+        Task<Transaction> Row(string externalId) =>
+            WithDbAsync(_factory, db => db.Transactions.AsNoTracking().SingleAsync(r => r.UserId == userId && r.ExternalId == externalId));
+        async Task Sync() => Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/plaid/items/{link.ItemId}/sync", null)).StatusCode);
+        async Task Choose(Guid id, string category) => Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync($"/api/transactions/{id}/category", new { category, applyToSimilar = false })).StatusCode);
+
+        await Sync();
+        await Choose((await Row("t-1")).Id, TransactionCategory.FoodAndDrink);
+        await Sync();
+        var second = await Row("t-2");
+        await Choose(second.Id, TransactionCategory.Travel);
+        await Sync();
+
+        Assert.Equal(TransactionCategory.FoodAndDrink, second.Category);
+        Assert.Null(second.Subcategory);
+        var first = await Row("t-1");
+        Assert.Equal(-7m, first.Amount);
+        Assert.Equal(TransactionCategory.FoodAndDrink, first.Category);
+    }
 
     /// <summary>A verified, signed-in user with one linked bank: a checking account and a credit card.</summary>
     private static async Task<(Guid UserId, HttpClient Client, Link Link)> LinkedUserAsync(

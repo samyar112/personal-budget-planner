@@ -83,7 +83,8 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
             db.Accounts.Add(account);
         }
 
-        var candidates = Rows(userId, account, statement);
+        var rules = await CategoryRules.LoadAsync(db, userId, cancellationToken);
+        var candidates = Rows(userId, account, statement, rules);
         var externalIds = candidates.Select(row => row.ExternalId).ToList();
         var existing = await db.Transactions
             .Where(transaction => transaction.UserId == userId
@@ -314,7 +315,8 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
     /// lines came before it in this statement, so a re-upload matches every row again while two real
     /// same-day, same-amount purchases stay two rows.
     /// </summary>
-    private static List<Transaction> Rows(Guid userId, Account account, ParsedStatement statement)
+    private static List<Transaction> Rows(
+        Guid userId, Account account, ParsedStatement statement, IReadOnlyDictionary<string, string> rules)
     {
         var seen = new Dictionary<(DateOnly, string, decimal), int>();
         var rows = new List<Transaction>();
@@ -325,7 +327,11 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
             seen[identity] = occurrence + 1;
 
             var key = $"{statement.Mask}|{line.Date:yyyy-MM-dd}|{line.Amount:0.00}|{identity.Text}|{occurrence}";
-            var categorization = TransactionCategorizer.Categorize(null, null, null, line.Description, line.Amount);
+            var categorization = CategoryRules.Apply(
+                rules,
+                line.Description,
+                line.Amount,
+                TransactionCategorizer.Categorize(null, null, null, line.Description, line.Amount));
             rows.Add(new Transaction
             {
                 UserId = userId,

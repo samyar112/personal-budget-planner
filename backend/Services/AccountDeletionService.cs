@@ -193,6 +193,8 @@ public sealed class AccountDeletionService(
             await db.AiRecommendations.Where(row => row.UserId == userId).ToListAsync(cancellationToken));
         db.CategoryBudgets.RemoveRange(
             await db.CategoryBudgets.Where(row => row.UserId == userId).ToListAsync(cancellationToken));
+        db.CategoryRules.RemoveRange(
+            await db.CategoryRules.Where(row => row.UserId == userId).ToListAsync(cancellationToken));
         db.RefreshTokens.RemoveRange(await db.RefreshTokens.Where(row => row.UserId == userId).ToListAsync(cancellationToken));
         db.UserSessions.RemoveRange(await db.UserSessions.Where(row => row.UserId == userId).ToListAsync(cancellationToken));
         db.LoginChallenges.RemoveRange(

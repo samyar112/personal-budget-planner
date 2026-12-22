@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { PERIODS, periodRange, type Period } from "../api/periods";
 import { fetchPlaidItems } from "../api/plaid";
 import { fetchStatementAccounts } from "../api/statements";
+import { ApiError } from "../api/auth";
 import {
   accountLabel,
   categoryLabel,
   categoryOptions,
+  changeCategory,
   fetchTransactions,
   formatDate,
   formatMoney,
+  type Transaction,
+  type TransactionList,
 } from "../api/transactions";
 import { useChartData } from "../components/charts/chartSupport";
 import "./Transactions.css";
@@ -24,6 +28,8 @@ type AccountOption = { id: string; label: string };
  * The ledger, newest first, filtered on the server by date, account and category and read a page at a time,
  * so a filter searches every row rather than only the page in hand. Any filter change goes back to page 1.
  * The account list covers linked banks and merged statements, the only rows this list shows.
+ * A row's category can be changed; when other rows look the same, the user is first asked whether they
+ * should change too.
  */
 const Transactions = () => {
   const [dates, setDates] = useState<DateChoice>("all");
@@ -75,6 +81,96 @@ const Transactions = () => {
   }, [dates, custom, accountId, category, page]);
 
   const [ledger, retry] = useChartData(JSON.stringify(query), () => fetchTransactions(query));
+
+  // A choice waiting on the "similar rows" question, or being saved.
+  const [choice, setChoice] = useState<{ id: string; category: string; applyToSimilar: boolean } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  // The page as it was before a save, shown while it reloads so the table does not blink.
+  const [beforeSave, setBeforeSave] = useState<{ query: typeof query; data: TransactionList } | null>(null);
+  const shown =
+    ledger.status === "ready" ? ledger.data : ledger.status === "loading" && beforeSave?.query === query ? beforeSave.data : null;
+
+  const save = async (id: string, category: string, applyToSimilar: boolean) => {
+    setChoice({ id, category, applyToSimilar });
+    setSaving(true);
+    setSaveError("");
+    try {
+      await changeCategory(id, category, applyToSimilar);
+      if (ledger.status === "ready") setBeforeSave({ query, data: ledger.data });
+      retry();
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : "Could not save the category. Try again.");
+    }
+    setChoice(null);
+    setSaving(false);
+  };
+
+  const choose = (row: Transaction, category: string) => {
+    if (row.similarCount) {
+      setChoice({ id: row.id, category, applyToSimilar: true });
+    } else {
+      void save(row.id, category, false);
+    }
+  };
+
+  const categoryCell = (row: Transaction) => {
+    // An API from before categories could be changed sends no count.
+    if (row.similarCount == null) {
+      return row.category ? categoryLabel(row.category) : "Uncategorised";
+    }
+
+    const pending = choice?.id === row.id ? choice : null;
+    const current = CATEGORIES.some((option) => option.code === row.category) ? row.category! : "";
+    return (
+      <>
+        <select
+          className="form-select form-select-sm transactions-category"
+          aria-label={`Category for ${row.description}, ${formatDate(row.date)}`}
+          value={pending?.category ?? current}
+          disabled={saving || ledger.status !== "ready"}
+          onChange={(event) => choose(row, event.target.value)}
+        >
+          {current === "" && (
+            <option value="" disabled>
+              Uncategorised
+            </option>
+          )}
+          {CATEGORIES.map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        {pending && row.similarCount > 0 && (
+          <div className="transactions-similar">
+            <label className="form-check mb-0">
+              <input
+                type="checkbox"
+                className="form-check-input"
+                checked={pending.applyToSimilar}
+                disabled={saving}
+                onChange={(event) => setChoice({ ...pending, applyToSimilar: event.target.checked })}
+              />
+              <span className="form-check-label">Also apply to {row.similarCount} similar</span>
+            </label>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={saving}
+              onClick={() => void save(row.id, pending.category, pending.applyToSimilar)}
+            >
+              Save
+            </button>
+            <button type="button" className="btn btn-sm btn-link text-nav" disabled={saving} onClick={() => setChoice(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </>
+    );
+  };
 
   // Every filter change starts again at page 1.
   const filtered = <T,>(set: (value: T) => void) => (value: T) => {
@@ -175,7 +271,13 @@ const Transactions = () => {
           )}
         </div>
 
-        {ledger.status === "loading" && (
+        {saveError && (
+          <div className="alert alert-warning" role="alert">
+            {saveError}
+          </div>
+        )}
+
+        {ledger.status === "loading" && !shown && (
           <p className="text-body-secondary mb-0" role="status">
             Loading transactions…
           </p>
@@ -190,7 +292,7 @@ const Transactions = () => {
           </div>
         )}
 
-        {ledger.status === "ready" && ledger.data.items.length === 0 && (
+        {shown && shown.items.length === 0 && (
           <p className="text-body-secondary mb-0">
             {isFiltered
               ? "No transactions match these filters."
@@ -198,7 +300,7 @@ const Transactions = () => {
           </p>
         )}
 
-        {ledger.status === "ready" && ledger.data.items.length > 0 && (
+        {shown && shown.items.length > 0 && (
           <>
             <div className="table-responsive">
               <table className="table">
@@ -213,11 +315,11 @@ const Transactions = () => {
                 </thead>
 
                 <tbody>
-                  {ledger.data.items.map((row) => (
+                  {shown.items.map((row) => (
                     <tr key={row.id}>
                       <td>{formatDate(row.date)}</td>
                       <td>{row.description}</td>
-                      <td>{row.category ? categoryLabel(row.category) : "Uncategorised"}</td>
+                      <td>{categoryCell(row)}</td>
                       <td className="text-body-secondary">{accountLabel(row)}</td>
                       <td className={`text-end ${row.amount < 0 ? "amount-negative" : "amount-positive"}`}>
                         {row.amount < 0 ? "-" : "+"}
@@ -231,23 +333,23 @@ const Transactions = () => {
 
             <div className="transactions-pager">
               <span className="text-body-secondary">
-                Showing {(ledger.data.page - 1) * ledger.data.pageSize + 1}–
-                {(ledger.data.page - 1) * ledger.data.pageSize + ledger.data.items.length} of {ledger.data.total}
+                Showing {(shown.page - 1) * shown.pageSize + 1}–
+                {(shown.page - 1) * shown.pageSize + shown.items.length} of {shown.total}
               </span>
               <div className="btn-group">
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-dark"
-                  disabled={ledger.data.page <= 1}
-                  onClick={() => setPage(ledger.data.page - 1)}
+                  disabled={shown.page <= 1}
+                  onClick={() => setPage(shown.page - 1)}
                 >
                   Previous
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-dark"
-                  disabled={ledger.data.page * ledger.data.pageSize >= ledger.data.total}
-                  onClick={() => setPage(ledger.data.page + 1)}
+                  disabled={shown.page * shown.pageSize >= shown.total}
+                  onClick={() => setPage(shown.page + 1)}
                 >
                   Next
                 </button>
