@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
     public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
     public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
+    public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -247,6 +248,18 @@ public class AppDbContext : DbContext
             entity.HasOne(rule => rule.User)
                 .WithMany()
                 .HasForeignKey(rule => rule.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SavingsGoal>(entity =>
+        {
+            entity.Property(goal => goal.Name).HasMaxLength(SavingsGoal.MaxNameLength);
+            entity.Property(goal => goal.TargetAmount).HasPrecision(18, 2);
+            entity.Property(goal => goal.SavedAmount).HasPrecision(18, 2);
+            entity.HasIndex(goal => goal.UserId);
+            entity.HasOne(goal => goal.User)
+                .WithMany()
+                .HasForeignKey(goal => goal.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

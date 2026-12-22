@@ -12,6 +12,7 @@ import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
 import Bills from "./pages/Bills";
 import Budgets from "./pages/Budgets";
+import Goals from "./pages/Goals";
 import Insights from "./pages/Insights";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
@@ -124,6 +125,7 @@ const App = () => {
             <Route path="/statements" element={<Navigate to="/accounts" replace />} />
             <Route path="/bills" element={<Bills />} />
             <Route path="/budgets" element={<Budgets />} />
+            <Route path="/goals" element={<Goals />} />
             <Route
               path="/spending"
               element={

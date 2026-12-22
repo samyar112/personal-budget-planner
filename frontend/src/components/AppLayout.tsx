@@ -31,6 +31,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: "Planning",
     items: [
       { to: "/budgets", label: "Budgets", icon: "budgets" },
+      { to: "/goals", label: "Goals", icon: "goals" },
       { to: "/bills", label: "Bills", icon: "bills" },
     ],
   },
