@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<CategoryBudget> CategoryBudgets => Set<CategoryBudget>();
     public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
+    public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -234,6 +235,18 @@ public class AppDbContext : DbContext
             entity.HasOne(budget => budget.User)
                 .WithMany()
                 .HasForeignKey(budget => budget.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CategoryRule>(entity =>
+        {
+            entity.Property(rule => rule.MatchKey).HasMaxLength(Services.CategoryRules.MaxKeyLength);
+            entity.Property(rule => rule.Category).HasMaxLength(100);
+            // One choice per payee; a later choice replaces it.
+            entity.HasIndex(rule => new { rule.UserId, rule.MatchKey }).IsUnique();
+            entity.HasOne(rule => rule.User)
+                .WithMany()
+                .HasForeignKey(rule => rule.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

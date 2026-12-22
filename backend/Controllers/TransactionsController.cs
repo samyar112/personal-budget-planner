@@ -466,6 +466,106 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
                 transaction.Account.Mask))
             .ToListAsync(cancellationToken);
 
-        return Ok(new TransactionListResponse(items, page, pageSize, total));
+        return Ok(new TransactionListResponse(
+            await WithSimilarCountsAsync(userId, items, cancellationToken), page, pageSize, total));
+    }
+
+    /// <summary>
+    /// Sets one row's category and remembers it for that payee, so later uploads and syncs use it.
+    /// <c>applyToSimilar</c> also changes the caller's existing rows with the same
+    /// <see cref="CategoryRules.MatchKey"/>. Someone else's row is 404, the same as one that does not exist.
+    /// </summary>
+    [HttpPut("{id:guid}/category")]
+    [ProducesResponseType<ChangeCategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ChangeCategoryResponse>> ChangeCategory(
+        Guid id, ChangeCategoryRequest request, CancellationToken cancellationToken)
+    {
+        var subject =
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!Guid.TryParse(subject, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        if (!TransactionCategory.All.Contains(request.Category))
+        {
+            ModelState.AddModelError("category", "Choose a category from the list.");
+            return ValidationProblem(ModelState);
+        }
+
+        var row = await db.Transactions.FirstOrDefaultAsync(
+            transaction => transaction.Id == id && transaction.UserId == userId, cancellationToken);
+        if (row is null)
+        {
+            return NotFound();
+        }
+
+        var changing = new List<Transaction> { row };
+        if (CategoryRules.MatchKey(row.Description, row.Amount) is { } key)
+        {
+            var rule = await db.CategoryRules.FirstOrDefaultAsync(
+                candidate => candidate.UserId == userId && candidate.MatchKey == key, cancellationToken);
+            if (rule is null)
+            {
+                db.CategoryRules.Add(new CategoryRule { UserId = userId, MatchKey = key, Category = request.Category });
+            }
+            else
+            {
+                rule.Category = request.Category;
+            }
+
+            if (request.ApplyToSimilar)
+            {
+                // The key is computed here, not in SQL, so the candidates are read first.
+                var others = await db.Transactions
+                    .Where(transaction => transaction.UserId == userId && transaction.Id != id)
+                    .ToListAsync(cancellationToken);
+                changing.AddRange(others.Where(other => CategoryRules.MatchKey(other.Description, other.Amount) == key));
+            }
+        }
+
+        foreach (var transaction in changing)
+        {
+            var chosen = CategoryRules.Choose(request.Category, transaction.Subcategory);
+            transaction.Category = chosen.Category;
+            transaction.Subcategory = chosen.Subcategory;
+            transaction.CategoryChosenByUser = true;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new ChangeCategoryResponse(changing.Count));
+    }
+
+    /// <summary>Fills in each listed row's <see cref="TransactionResponse.SimilarCount"/> across all the caller's rows.</summary>
+    private async Task<List<TransactionResponse>> WithSimilarCountsAsync(
+        Guid userId, List<TransactionResponse> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return items;
+        }
+
+        var all = await db.Transactions
+            .AsNoTracking()
+            .Where(transaction => transaction.UserId == userId)
+            .Select(transaction => new { transaction.Description, transaction.Amount })
+            .ToListAsync(cancellationToken);
+        var counts = all
+            .Select(row => CategoryRules.MatchKey(row.Description, row.Amount))
+            .OfType<string>()
+            .GroupBy(key => key)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        return items
+            .Select(item => item with
+            {
+                SimilarCount = CategoryRules.MatchKey(item.Description, item.Amount) is { } key ? counts[key] - 1 : 0,
+            })
+            .ToList();
     }
 }

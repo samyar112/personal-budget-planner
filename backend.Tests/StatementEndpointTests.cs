@@ -50,6 +50,7 @@ namespace backend.Tests;
  *     the reference number.
  * 26. Parser, U.S. Bank layout: nothing is appended when the next line is missing or another shape, or the
  *     row is not a card purchase.
+ * 27. A category the user chose for a payee is applied to later uploads, ahead of the keyword rules.
  */
 public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -663,6 +664,31 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
         var payload = await builder.BuildAsync(userId, Today, CancellationToken.None);
         snapshot["ai-payload"] = JsonSerializer.Serialize(payload.Payload);
         return snapshot;
+    }
+
+    [Fact]
+    public async Task Upload_AfterUserChoice_UsesItAheadOfKeywords()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        await UploadAsync(client, Statement("3311", ("10/03/2026", "STARBUCKS 1123", "-6.25")));
+        Guid first;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            first = (await db.Transactions.SingleAsync(row => row.UserId == userId)).Id;
+        }
+
+        var chosen = await client.PutAsJsonAsync(
+            $"/api/transactions/{first}/category", new { category = TransactionCategory.Entertainment, applyToSimilar = false });
+        await UploadAsync(client, Statement("3311", ("11/03/2026", "STARBUCKS 2210", "-7.00")));
+
+        Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        using var check = _factory.Services.CreateScope();
+        var rows = await check.ServiceProvider.GetRequiredService<AppDbContext>().Transactions
+            .Where(row => row.UserId == userId).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.Equal(TransactionCategory.Entertainment, row.Category));
     }
 
     /// <summary>A statement in the supported layout, columns at fixed x positions like a real table.</summary>

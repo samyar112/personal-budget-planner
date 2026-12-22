@@ -15,6 +15,8 @@ export type Transaction = {
   institution: string | null;
   /** Last four digits only. */
   accountMask: string | null;
+  /** Other rows a category change could also apply to. Absent from an API that cannot change categories. */
+  similarCount?: number | null;
 };
 
 /**
@@ -61,6 +63,23 @@ export async function fetchTransactions(options: {
     response.status === 403
       ? "Verify your email to see your transactions."
       : "Could not load transactions. Try again.",
+    response.status,
+  );
+}
+
+/** Sets one row's category, and the similar rows' too when asked. The server remembers it for later rows. */
+export async function changeCategory(id: string, category: string, applyToSimilar: boolean): Promise<void> {
+  const response = await apiFetch(`/api/transactions/${encodeURIComponent(id)}/category`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, applyToSimilar }),
+  });
+  if (response.ok) {
+    return;
+  }
+
+  throw new ApiError(
+    response.status === 404 ? "That transaction no longer exists." : "Could not save the category. Try again.",
     response.status,
   );
 }

@@ -25,4 +25,7 @@ public class Transaction
 
     /// <summary>Plaid personal_finance_category detailed code, when known.</summary>
     public string? Subcategory { get; set; }
+
+    /// <summary>The user picked this row's category, so a bank re-sync must leave it alone.</summary>
+    public bool CategoryChosenByUser { get; set; }
 }
