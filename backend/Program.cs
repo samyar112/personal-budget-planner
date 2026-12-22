@@ -236,7 +236,11 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", (IOptions<BuildOptions> build) => Results.Ok(new
+{
+    status = "ok",
+    commit = build.Value.Commit.Length == 0 ? BuildOptions.Dev : build.Value.Commit,
+}));
 
 app.Run();
 
