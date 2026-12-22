@@ -5,8 +5,12 @@ using UglyToad.PdfPig.Content;
 
 namespace backend.Services;
 
-/// <summary>One transaction line read from a statement. Amount uses the ledger sign: negative is money out.</summary>
-public sealed record StatementLine(DateOnly Date, string Description, decimal Amount);
+/// <summary>
+/// One transaction line read from a statement. Amount uses the ledger sign: negative is money out.
+/// <c>FirstLine</c> is set only when <c>Description</c> had a merchant name appended: it is the description
+/// without it, which identifies the row, so a re-upload matches rows imported before names were read.
+/// </summary>
+public sealed record StatementLine(DateOnly Date, string Description, decimal Amount, string? FirstLine = null);
 
 /// <summary>A parsed statement: the account's last four digits and its transaction lines, in statement order.</summary>
 public sealed record ParsedStatement(string Mask, IReadOnlyList<StatementLine> Lines);
@@ -23,7 +27,10 @@ public sealed class StatementRejectedException(string message) : Exception(messa
 /// The U.S. Bank checking layout: an "Account Number 1-234-5678-9012" line, a "Statement Period" of
 /// "Mon dd, yyyy through Mon dd, yyyy", then sections of <c>Mon dd</c> rows (no year; it comes from the period)
 /// under a "Date Description of Transaction" header, where a trailing minus on the amount means money out.
-/// Only each row's first line is kept: the continuation lines carry reference and card identifiers.
+/// Only each row's first line is kept, because the continuation lines carry reference and card identifiers.
+/// The one exception: a card purchase's first line usually names only a city or phone number, and the next line
+/// is <c>MERCHANT REF # digits</c>. The text before "REF #" is appended to the description, only when the line
+/// has exactly that shape (a page break can separate it from its row). The reference number is never kept.
 /// The file is read in memory and never stored; only the lines and the last four digits leave this class.
 /// </summary>
 public static partial class StatementParser
@@ -94,8 +101,9 @@ public static partial class StatementParser
 
         var inTable = false;
         var lines = new List<StatementLine>();
-        foreach (var line in text)
+        for (var index = 0; index < text.Count; index++)
         {
+            var line = text[index];
             if (UsBankHeader().IsMatch(line))
             {
                 inTable = true;
@@ -125,12 +133,21 @@ public static partial class StatementParser
             }
 
             var description = row.Groups["description"].Value.Trim();
+            string? firstLine = null;
+            if (UsBankCardPurchase().IsMatch(description)
+                && index + 1 < text.Count
+                && UsBankMerchantLine().Match(text[index + 1]) is { Success: true } merchant)
+            {
+                firstLine = description;
+                description = $"{description} {merchant.Groups["merchant"].Value}";
+            }
+
             if (description.Length > MaxDescriptionLength)
             {
                 description = description[..MaxDescriptionLength];
             }
 
-            lines.Add(new StatementLine(date.Value, description, row.Groups["minus"].Success ? -amount : amount));
+            lines.Add(new StatementLine(date.Value, description, row.Groups["minus"].Success ? -amount : amount, firstLine));
         }
 
         if (lines.Count == 0)
@@ -222,6 +239,13 @@ public static partial class StatementParser
 
     [GeneratedRegex($@"^(?<month>{Month}) (?<day>\d{{1,2}}) (?<description>.+?)(?: \d{{10}})?(?: \$)? (?<amount>\d{{1,3}}(?:,\d{{3}})*\.\d{{2}})(?<minus>-)?$")]
     private static partial Regex UsBankRow();
+
+    [GeneratedRegex(@"^(Debit Purchase - VISA|Recurring Debit Purchase) On ", RegexOptions.IgnoreCase)]
+    private static partial Regex UsBankCardPurchase();
+
+    // The reference is matched only to recognise the line; the short token some rows end with is dropped too.
+    [GeneratedRegex(@"^(?<merchant>.+?) REF ?# ?\d{10,}(?: [A-Za-z0-9]{1,8})?$")]
+    private static partial Regex UsBankMerchantLine();
 
     [GeneratedRegex(@"\bAccount\s+ending\s+in\s+(\d{4})\b", RegexOptions.IgnoreCase)]
     private static partial Regex AccountEnding();
