@@ -16,6 +16,7 @@ namespace backend.Tests;
  * 4. Income, own-account transfers, credit card payments and refunds never become bills.
  * 5. Another user's charges never appear.
  * 6. Charges older than the 13-month window are not read.
+ * 7. Card rows come back under the merchant name, not the stored description.
  */
 public sealed class RecurringEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -118,6 +119,22 @@ public sealed class RecurringEndpointTests : IClassFixture<AuthWebApplicationFac
         var client = await SignedInAsync(email);
 
         Assert.Empty((await GetAsync(client)).Streams);
+    }
+
+    [Fact]
+    public async Task Recurring_CardRows_ReturnTheMerchantName()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var account = await AddAccountAsync(userId, "Card");
+        foreach (var days in new[] { 64, 34, 4 })
+        {
+            var date = Today.AddDays(-days);
+            await AddRowAsync(userId, account, -15.49m, date, "ENTERTAINMENT", null,
+                $"Recurring Debit Purchase On {date:MMddyy} 8005550100 KS PRETEND STREAMING");
+        }
+        var client = await SignedInAsync(email);
+
+        Assert.Equal("PRETEND STREAMING", Assert.Single((await GetAsync(client)).Streams).Merchant);
     }
 
     private static async Task<RecurringListResponse> GetAsync(HttpClient client)
