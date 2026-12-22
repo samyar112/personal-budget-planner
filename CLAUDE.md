@@ -35,7 +35,7 @@ All verified working as of 2026-09-26.
 
 ```bash
 dotnet build VaultBudget.slnx          # build; currently 0 warnings
-dotnet test VaultBudget.slnx           # 18 tests, ~1s
+dotnet test VaultBudget.slnx           # 599 tests, under a minute
 dotnet run --project backend           # API on :5211 (https :7054)
 dotnet ef migrations add <Name> --project backend
 dotnet ef database update --project backend

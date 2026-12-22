@@ -9,24 +9,6 @@ export const BRAND_TAGLINE ="Your money, in the clear. Your identity, in the vau
 /** The two halves, in the wordmark's colours: orange first, then green. */
 const TAGLINE_CLEAR = "Your money, in the clear.";
 const TAGLINE_VAULT = "Your identity, in the vault.";
-/**
- * Removes auth keys earlier versions kept in localStorage. Nothing about the session is stored there now; sign-in
- * state lives in memory (AuthProvider). Storage can be blocked, which leaves nothing to clear.
- */
-export const clearAuthSession = () => {
-  try {
-    // The cached display profile.
-    localStorage.removeItem("vaultbudget-user");
-    // Earlier JWT-in-localStorage work.
-    localStorage.removeItem("vaultbudget-auth");
-    localStorage.removeItem("vaultbudget-token");
-    // The old client-side Google bypass flag.
-    localStorage.removeItem("vaultbudget-google-stub");
-  } catch {
-    // Nothing to clear.
-  }
-};
-
 type BrandNameProps = {
   className?: string;
   showLogo?: boolean;
