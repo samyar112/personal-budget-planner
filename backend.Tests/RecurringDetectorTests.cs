@@ -17,6 +17,11 @@ namespace backend.Tests;
  * 11. Monthly cost scales by cadence: weekly x52/12, yearly /12.
  * 12. Subscriptions are monthly or yearly, under $100, in entertainment or services; rent and quarterly are not.
  * 13. Streams are sorted by next date; merchant and category come from the latest charge.
+ * 14. Card rows with a different purchase date each month are one stream named after the merchant.
+ * 15. Two merchants in the same multi-word city stay two streams.
+ * 16. A two-word city starting like a state code, and a merchant containing one, are read correctly.
+ * 17. Card rows with no merchant are not a stream.
+ * 18. Both card prefixes give the same merchant; a card row without a state keeps what follows the date.
  */
 public sealed class RecurringDetectorTests
 {
@@ -167,6 +172,67 @@ public sealed class RecurringDetectorTests
 
         Assert.Equal(["PHONE CO", "Spotify"], streams.Select(stream => stream.Merchant));
         Assert.Equal("ENTERTAINMENT", streams[1].Category);
+    }
+
+    [Fact]
+    public void CardRows_WithDifferentPurchaseDates_AreOneStreamNamedAfterTheMerchant()
+    {
+        var stream = Assert.Single(RecurringDetector.Detect(
+            [
+                Row("2026-09-10", "Debit Purchase - VISA On 090926 ANYTOWN KS PRETEND GYM", 30m),
+                Row("2026-10-10", "Debit Purchase - VISA On 100926 ANYTOWN KS PRETEND GYM", 30m),
+                Row("2026-11-10", "Debit Purchase - VISA On 110926 ANYTOWN KS PRETEND GYM", 30m),
+            ],
+            Today));
+
+        Assert.Equal(("PRETEND GYM", 3), (stream.Merchant, stream.Occurrences));
+    }
+
+    [Fact]
+    public void CardRows_DifferentMerchantsInOneCity_StaySeparate()
+    {
+        var rows = new[] { "09", "10", "11" }.SelectMany(month => new[]
+        {
+            Row($"2026-{month}-10", $"Debit Purchase - VISA On {month}0926 MADE UP SPRINGS KS PRETEND GYM", 30m),
+            Row($"2026-{month}-12", $"Debit Purchase - VISA On {month}1126 MADE UP SPRINGS KS MADEUP BEAN HOUSE", 30m),
+        });
+
+        var streams = RecurringDetector.Detect(rows, Today);
+
+        Assert.Equal(["PRETEND GYM", "MADEUP BEAN HOUSE"], streams.Select(stream => stream.Merchant));
+    }
+
+    [Theory]
+    [InlineData("LA VISTA NE PRETEND GYM", "PRETEND GYM")]
+    [InlineData("DE SOTO KS PRETEND GYM", "PRETEND GYM")]
+    [InlineData("ANYTOWN KS CASA DE PRETEND", "CASA DE PRETEND")]
+    [InlineData("ANYTOWN KS PRETEND COFFEE CO", "PRETEND COFFEE CO")]
+    public void CardRows_StateCode_IsTheFirstOneAfterTheCity(string afterDate, string merchant)
+    {
+        var rows = new[] { "09", "10", "11" }
+            .Select(month => Row($"2026-{month}-10", $"Debit Purchase - VISA On {month}0926 {afterDate}", 30m));
+
+        Assert.Equal(merchant, Assert.Single(RecurringDetector.Detect(rows, Today)).Merchant);
+    }
+
+    [Theory]
+    [InlineData("Debit Purchase - VISA", "ANYTOWN KS")]
+    [InlineData("Recurring Debit Purchase", "8005550100 KS")]
+    public void CardRows_WithNoMerchant_AreNotAStream(string prefix, string place)
+    {
+        var rows = new[] { "09", "10", "11" }
+            .Select(month => Row($"2026-{month}-10", $"{prefix} On {month}0926 {place}", 30m));
+
+        Assert.Empty(RecurringDetector.Detect(rows, Today));
+    }
+
+    [Theory]
+    [InlineData("Debit Purchase - VISA On 100226 ANYTOWN KS PRETEND STREAMING", "PRETEND STREAMING")]
+    [InlineData("Recurring Debit Purchase On 100226 8005550100 KS PRETEND STREAMING", "PRETEND STREAMING")]
+    [InlineData("Debit Purchase - VISA On 092926 CORNER CAFE", "CORNER CAFE")]
+    public void NormalizeMerchant_CardRows_UseTheMerchantName(string description, string expected)
+    {
+        Assert.Equal(expected, RecurringDetector.NormalizeMerchant(description));
     }
 
     private static RecurringCandidate Row(string date, string description, decimal amount, string? category = null) =>

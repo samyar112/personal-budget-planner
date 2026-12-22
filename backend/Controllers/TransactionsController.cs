@@ -185,8 +185,8 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
     }
 
     /// <summary>
-    /// The largest payees by spending, net of refunds, keyed by the stored description. <c>category</c> is an
-    /// exact category code; <c>limit</c> is 1 to <see cref="MaxMerchants"/>.
+    /// The largest payees by spending, net of refunds, keyed by <see cref="MerchantName"/>, or by the stored
+    /// description when it names none. <c>category</c> is an exact category code; <c>limit</c> is 1 to <see cref="MaxMerchants"/>.
     /// </summary>
     [HttpGet("spending/merchants")]
     [ProducesResponseType<TopMerchantsResponse>(StatusCodes.Status200OK)]
@@ -218,12 +218,17 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
                 : spending.Where(transaction => transaction.Category == wanted);
         }
 
-        var merchants = await spending
-            .GroupBy(transaction => transaction.Description)
+        // Grouped in memory: the merchant name is derived from the description and does not translate to SQL.
+        var charges = await spending
+            .Select(transaction => new { transaction.Description, transaction.Amount })
+            .ToListAsync(cancellationToken);
+
+        var merchants = charges
+            .GroupBy(charge => MerchantName.Extract(charge.Description) ?? charge.Description)
             .Select(group => new
             {
                 Merchant = group.Key,
-                Amount = -group.Sum(transaction => transaction.Amount),
+                Amount = -group.Sum(charge => charge.Amount),
                 Count = group.Count(),
             })
             .Where(merchant => merchant.Amount > 0)
@@ -231,7 +236,7 @@ public sealed class TransactionsController(AppDbContext db, HealthScoreService h
             .ThenBy(merchant => merchant.Merchant)
             .Take(limit)
             .Select(merchant => new MerchantSpendingResponse(merchant.Merchant, merchant.Amount, merchant.Count))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return Ok(new TopMerchantsResponse(merchants));
     }
