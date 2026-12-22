@@ -20,6 +20,11 @@ namespace backend.Tests;
  * 13. Outgoing P2P payments and ATM withdrawals get the subcategories that summaries count as spending.
  * 14. BP matches only as a fuel-station descriptor, not as any whole word.
  * 15. Plaid v2 codes are mapped to the v1 set: INCOME_SALARY to INCOME_WAGES, LOAN_DISBURSEMENTS to TRANSFER_IN.
+ * 16. Utilities (including gas service), insurance, rent, education, loan and card payments, and warehouse
+ *     clubs are recognised, including truncated statement names.
+ * 17. A card paid by withdrawal is a loan payment that still counts as spending.
+ * 18. A deposit that does not say payroll is not guessed to be income or a payment.
+ * 19. A fuel station, a clinic and a city named after a college are not mistaken for the new categories.
  */
 public sealed class TransactionCategorizerTests
 {
@@ -161,5 +166,70 @@ public sealed class TransactionCategorizerTests
         var result = TransactionCategorizer.Categorize(primary, detailed, null, "LENDER DEPOSIT", amount);
 
         Assert.Equal((category, subcategory), (result.Category, result.Subcategory));
+    }
+
+    [Theory]
+    [InlineData("METRO GAS SERVI", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY")]
+    [InlineData("ANYTOWN GAS SERVICE", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY")]
+    [InlineData("EVERGY MIDWEST", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY")]
+    [InlineData("WASTE CONNECTIONS", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_SEWAGE_AND_WASTE_MANAGEMENT")]
+    [InlineData("COX COMMUNICATIONS", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_INTERNET_AND_CABLE")]
+    [InlineData("VERIZON WIRELESS", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_TELEPHONE")]
+    [InlineData("Electronic Withdrawal To MADEUP PROPERTY MAN", "RENT_AND_UTILITIES", "RENT_AND_UTILITIES_RENT")]
+    [InlineData("Electronic Withdrawal To EXAMPLE INSURANCE", "GENERAL_SERVICES", "GENERAL_SERVICES_INSURANCE")]
+    [InlineData("Electronic Withdrawal To PRETEND HEALTHCAR", "GENERAL_SERVICES", "GENERAL_SERVICES_INSURANCE")]
+    [InlineData("Electronic Withdrawal To UNIVERSITY OF EXA", "GENERAL_SERVICES", "GENERAL_SERVICES_EDUCATION")]
+    [InlineData("Electronic Withdrawal To CAPITAL ONE", "LOAN_PAYMENTS", "LOAN_PAYMENTS_OTHER_PAYMENT")]
+    [InlineData("Electronic Withdrawal To DISCOVER", "LOAN_PAYMENTS", "LOAN_PAYMENTS_OTHER_PAYMENT")]
+    [InlineData("CREDIT CARD PAYMENT", "LOAN_PAYMENTS", "LOAN_PAYMENTS_OTHER_PAYMENT")]
+    [InlineData("EXAMPLE BANK LOAN PMT", "LOAN_PAYMENTS", "LOAN_PAYMENTS_OTHER_PAYMENT")]
+    [InlineData("EXAMPLE MORTGAGE", "LOAN_PAYMENTS", "LOAN_PAYMENTS_MORTGAGE_PAYMENT")]
+    [InlineData("EXAMPLE STUDENT LOAN", "LOAN_PAYMENTS", "LOAN_PAYMENTS_STUDENT_LOAN_PAYMENT")]
+    [InlineData("EXAMPLE AUTO LOAN", "LOAN_PAYMENTS", "LOAN_PAYMENTS_CAR_PAYMENT")]
+    [InlineData("Debit Purchase - VISA On 100226 ANYTOWN KS SAMS CLUB #0000", "GENERAL_MERCHANDISE", "GENERAL_MERCHANDISE_SUPERSTORES")]
+    [InlineData("SAM'S CLUB", "GENERAL_MERCHANDISE", "GENERAL_MERCHANDISE_SUPERSTORES")]
+    public void HouseholdBills_AreRecognised(string description, string category, string subcategory)
+    {
+        var result = TransactionCategorizer.Categorize(null, null, null, description, -50m);
+
+        Assert.Equal((category, subcategory), (result.Category, result.Subcategory));
+    }
+
+    [Fact]
+    public void CardPaidByWithdrawal_CountsAsSpending()
+    {
+        var result = TransactionCategorizer.Categorize(null, null, null, "Electronic Withdrawal To CAPITAL ONE", -200m);
+        var row = new Transaction
+        {
+            UserId = Guid.NewGuid(), Description = "card", Amount = -200m,
+            Category = result.Category, Subcategory = result.Subcategory,
+        };
+
+        Assert.Equal("LOAN_PAYMENTS", result.Category);
+        Assert.True(TransactionCategory.CountedInSummaries.Compile()(row));
+        Assert.True(TransactionCategory.IsSpending.Compile()(row));
+    }
+
+    [Theory]
+    [InlineData("Electronic Deposit From UNIVERSITY OF EXA")]
+    [InlineData("Electronic Deposit From EXAMPLE INSURANCE")]
+    [InlineData("Electronic Deposit From MADEUP PROPERTY MAN")]
+    [InlineData("Electronic Deposit From CAPITAL ONE")]
+    [InlineData("Electronic Deposit From ACME CORP")]
+    public void DepositWithoutPayrollWords_IsNotGuessed(string description)
+    {
+        Assert.Equal(TransactionCategory.Other, TransactionCategorizer.Categorize(null, null, null, description, 500m).Category);
+    }
+
+    [Theory]
+    [InlineData("SHELL GAS SERVICE", "TRANSPORTATION")]
+    [InlineData("ANYTOWN GAS STATION", "TRANSPORTATION")]
+    [InlineData("EXAMPLE HEALTHCARE CLINIC", "MEDICAL")]
+    [InlineData("UNIVERSITY HOSPITAL", "MEDICAL")]
+    [InlineData("Debit Purchase - VISA On 100226 COLLEGE STATION TX", "OTHER")]
+    [InlineData("DISCOVER BOOKS AND GIFTS", "OTHER")]
+    public void LookAlikes_AreNotMisfiled(string description, string expected)
+    {
+        Assert.Equal(expected, TransactionCategorizer.Categorize(null, null, null, description, -20m).Category);
     }
 }

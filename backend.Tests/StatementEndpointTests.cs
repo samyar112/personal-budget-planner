@@ -46,6 +46,10 @@ namespace backend.Tests;
  * 23. Deleting another user's statement account, or a non-statement account, returns 404 and changes nothing;
  *     without a session it returns 401.
  * 24. After a delete, uploading the same statement imports it again.
+ * 25. Parser, U.S. Bank layout: a card purchase takes the merchant before "REF #" from the next line, never
+ *     the reference number.
+ * 26. Parser, U.S. Bank layout: nothing is appended when the next line is missing or another shape, or the
+ *     row is not a card purchase.
  */
 public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -137,6 +141,34 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
         Assert.Equal(3, again.Skipped);
         Assert.Equal(first.AccountId, again.AccountId);
         Assert.Equal(3, await CountRowsAsync(userId));
+    }
+
+    [Fact]
+    public async Task Upload_AfterAnImportWithoutMerchantNames_AddsNothing()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var client = await SignedInAsync(email);
+        string[] head =
+        [
+            "Account Number 1-234-5678-7002",
+            "Oct 1, 2026 through Oct 31, 2026",
+            "Date Description of Transaction Ref Number Amount",
+        ];
+        const string row = "Oct 3 Debit Purchase - VISA On 100226 ANYTOWN KS 1234567890 4.50-";
+        // The same two purchases, first read without their merchant lines, as earlier imports were.
+        await UploadAsync(client, Pdf([[.. head, row, row]]));
+
+        var response = await UploadAsync(client, Pdf(
+        [[
+            .. head,
+            row, "CORNER CAFE REF # 24000000000000000000001",
+            row, "BOOK SHOP REF # 24000000000000000000002",
+        ]]));
+
+        var again = await response.Content.ReadFromJsonAsync<StatementUploadResponse>();
+        Assert.Equal(0, again!.Imported);
+        Assert.Equal(2, again.Skipped);
+        Assert.Equal(2, await CountRowsAsync(userId));
     }
 
     [Fact]
@@ -517,6 +549,41 @@ public sealed class StatementEndpointTests : IClassFixture<AuthWebApplicationFac
 
         Assert.Throws<StatementRejectedException>(() => StatementParser.ParseText(noPeriod));
         Assert.Throws<StatementRejectedException>(() => StatementParser.ParseText(noAccount));
+    }
+
+    private static readonly string[] UsBankStart =
+    [
+        "U.S. Bank National Association Account Number 1-234-5678-4827",
+        "Sep 15, 2026 through Oct 14, 2026",
+        "Date Description of Transaction Ref Number Amount",
+    ];
+
+    [Theory]
+    [InlineData("Oct 3 Debit Purchase - VISA On 100226 ANYTOWN KS 1234567890 4.50-", "MADEUP BEAN HOUSE REF # 24000000000000000000001", "MADEUP BEAN HOUSE")]
+    [InlineData("Oct 3 Recurring Debit Purchase On 100226 8005550100 KS 1234567890 4.50-", "PRETEND STREAMING REF # 24000000000000000000002 7311", "PRETEND STREAMING")]
+    public void Parser_UsBankLayout_CardPurchase_AppendsTheMerchantWithoutTheReference(string row, string next, string merchant)
+    {
+        var parsed = StatementParser.ParseText([.. UsBankStart, row, next]);
+
+        var line = Assert.Single(parsed.Lines);
+        Assert.EndsWith($" KS {merchant}", line.Description);
+        Assert.DoesNotContain("REF", line.Description);
+        Assert.DoesNotContain("2400000000", line.Description);
+        Assert.DoesNotContain("7311", line.Description);
+    }
+
+    [Theory]
+    [InlineData("Oct 3 Debit Purchase - VISA On 100226 ANYTOWN KS 1234567890 4.50-", "Card Number: xxxx-xxxx-xxxx-9999")]
+    [InlineData("Oct 3 Debit Purchase - VISA On 100226 ANYTOWN KS 1234567890 4.50-", "REF # 24000000000000000000003")]
+    [InlineData("Oct 3 Debit Purchase - VISA On 100226 ANYTOWN KS 1234567890 4.50-", null)]
+    [InlineData("Oct 3 Electronic Withdrawal To EXAMPLE CO 1234567890 4.50-", "EXAMPLE CO REF # 24000000000000000000004")]
+    [InlineData("Oct 3 Zelle Instant PMT To PAT EXAMPLE 1234567890 4.50-", "On 100226 PMT ID=ABC123")]
+    public void Parser_UsBankLayout_OtherContinuationLines_AreNotAppended(string row, string? next)
+    {
+        var parsed = StatementParser.ParseText(next is null ? [.. UsBankStart, row] : [.. UsBankStart, row, next]);
+
+        var expected = row["Oct 3 ".Length..row.IndexOf(" 1234567890", StringComparison.Ordinal)];
+        Assert.Equal(expected, Assert.Single(parsed.Lines).Description);
     }
 
     [Fact]

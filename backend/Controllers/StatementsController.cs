@@ -316,14 +316,15 @@ public sealed class StatementsController(AppDbContext db) : ControllerBase
     /// </summary>
     private static List<Transaction> Rows(Guid userId, Account account, ParsedStatement statement)
     {
-        var seen = new Dictionary<StatementLine, int>();
+        var seen = new Dictionary<(DateOnly, string, decimal), int>();
         var rows = new List<Transaction>();
         foreach (var line in statement.Lines)
         {
-            var occurrence = seen.GetValueOrDefault(line);
-            seen[line] = occurrence + 1;
+            var identity = (line.Date, Text: line.FirstLine ?? line.Description, line.Amount);
+            var occurrence = seen.GetValueOrDefault(identity);
+            seen[identity] = occurrence + 1;
 
-            var key = $"{statement.Mask}|{line.Date:yyyy-MM-dd}|{line.Amount:0.00}|{line.Description}|{occurrence}";
+            var key = $"{statement.Mask}|{line.Date:yyyy-MM-dd}|{line.Amount:0.00}|{identity.Text}|{occurrence}";
             var categorization = TransactionCategorizer.Categorize(null, null, null, line.Description, line.Amount);
             rows.Add(new Transaction
             {
