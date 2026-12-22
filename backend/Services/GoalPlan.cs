@@ -52,7 +52,7 @@ public static class GoalPlan
             : goal.TargetDate < today ? Overdue
             : surplus is null ? NoHistory
             : surplus <= 0m ? NoSurplus
-            : goal.TargetDate is { } due && (finish is null || finish > due) ? Behind
+            : goal.TargetDate is not null && monthly > surplus ? Behind
             : OnTrack;
 
         return new GoalResponse(

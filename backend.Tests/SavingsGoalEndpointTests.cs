@@ -25,6 +25,7 @@ namespace backend.Tests;
  * 11. Another user's goals never appear and cannot be changed or deleted.
  * 12. No more than 50 goals per user.
  * 13. A goal name never appears in the AI payload.
+ * 14. A date less than a month away is on track when the surplus covers what is left, behind when it does not.
  */
 public sealed class SavingsGoalEndpointTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -179,6 +180,22 @@ public sealed class SavingsGoalEndpointTests : IClassFixture<AuthWebApplicationF
         Assert.Equal((0, 1000m, Today.AddMonths(4), "behind"), Plan(goals[0]));
         Assert.Equal((99, (decimal?)null, Today.AddMonths(1), "overdue"), Plan(goals[1]));
         Assert.Equal((100, (decimal?)null, (DateOnly?)null, "reached"), Plan(goals[2]));
+    }
+
+    [Theory]
+    [InlineData(0, 100, "on_track")]
+    [InlineData(20, 100, "on_track")]
+    [InlineData(20, 500, "on_track")]
+    [InlineData(20, 501, "behind")]
+    public async Task Plan_DueWithinAMonth_ComparesWhatIsLeftWithTheSurplus(int daysAhead, int target, string status)
+    {
+        var (userId, email) = await SeedWithSurplusAsync(500m);
+        await AddGoalAsync(userId, target, 0m, Today.AddDays(daysAhead));
+        var client = await SignedInAsync(email);
+
+        var goal = Assert.Single((await ListAsync(client)).Goals);
+
+        Assert.Equal((target, status), (goal.MonthlyAmount, goal.Status));
     }
 
     [Theory]
