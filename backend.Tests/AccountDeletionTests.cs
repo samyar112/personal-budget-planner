@@ -273,6 +273,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         Assert.False(await db.AiRecommendations.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.CategoryBudgets.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.CategoryRules.AnyAsync(row => row.UserId == dueId));
+        Assert.False(await db.SavingsGoals.AnyAsync(row => row.UserId == dueId));
         Assert.False(await db.AdminAuditEntries.AnyAsync(row => row.TargetUserId == dueId));
         Assert.True(await db.AdminAuditEntries.AnyAsync(row => row.AdminId == adminId && row.TargetUserId == null));
 
@@ -282,6 +283,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
             Assert.Equal(1, await db.Transactions.CountAsync(row => row.UserId == id));
             Assert.Equal(1, await db.Accounts.CountAsync(row => row.UserId == id));
             Assert.Equal(1, await db.RefreshTokens.CountAsync(row => row.UserId == id));
+            Assert.Equal(1, await db.SavingsGoals.CountAsync(row => row.UserId == id));
             Assert.Equal(1, await db.AdminAuditEntries.CountAsync(row => row.TargetUserId == id));
         }
     }
@@ -395,6 +397,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthWebApplicationFacto
         db.AiRecommendations.Add(new AiRecommendation { UserId = userId, PayloadSha256 = "x", PromptVersion = "v1", TipsJson = "[]" });
         db.CategoryBudgets.Add(new CategoryBudget { UserId = userId, Category = TransactionCategory.FoodAndDrink, MonthlyLimit = 100m });
         db.CategoryRules.Add(new CategoryRule { UserId = userId, MatchKey = "OUT CORNER DELI", Category = TransactionCategory.FoodAndDrink });
+        db.SavingsGoals.Add(new SavingsGoal { UserId = userId, Name = "Car", TargetAmount = 2000m });
         db.AdminAuditEntries.Add(new AdminAuditEntry { AdminId = adminId, TargetUserId = userId, Action = AdminAction.Deactivate });
         await db.SaveChangesAsync();
     }

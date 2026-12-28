@@ -8,21 +8,17 @@ namespace backend.Services;
 
 /// <summary>
 /// Reads one user's accounts and counted rows and reduces them to <see cref="HealthInputs"/>. Monthly means
-/// use the same window and rules as the AI payload (<see cref="AiPayloadBuilder"/>): up to 6 complete months,
-/// starting from the first month with data, so the score and the tips agree on income and spending.
+/// come from <see cref="MonthlyAverages"/>, which follows the same window and rules as the AI payload
+/// (<see cref="AiPayloadBuilder"/>), so the score, the goals and the tips agree on income and spending.
 /// The score is computed on every read and never stored.
 /// </summary>
 public sealed partial class HealthScoreService(AppDbContext db)
 {
-    private const int MetricMonths = 6;
-
     /// <summary>Plaid's detailed codes for a missed or bounced payment.</summary>
     private static readonly HashSet<string> MissedPaymentFees =
         ["BANK_FEES_OVERDRAFT_FEES", "BANK_FEES_INSUFFICIENT_FUNDS"];
 
     private const string InsuranceSubcategory = "GENERAL_SERVICES_INSURANCE";
-
-    private static readonly Func<Transaction, bool> IsSpending = TransactionCategory.IsSpending.Compile();
 
     public async Task<HealthScoreResponse> ComputeAsync(Guid userId, DateOnly today, CancellationToken cancellationToken)
     {
@@ -42,24 +38,16 @@ public sealed partial class HealthScoreService(AppDbContext db)
             .Where(transaction => transaction.Date >= windowStart && transaction.Date <= today)
             .ToListAsync(cancellationToken);
 
-        var end = new DateOnly(today.Year, today.Month, 1);
-        var counted = rows.Where(row => row.Date >= end.AddMonths(-MetricMonths) && row.Date < end).ToList();
-        var months = 0;
-        decimal income = 0m, spending = 0m, debt = 0m;
+        var averages = MonthlyAverages.From(rows, today);
+        var months = averages.MonthsComplete;
+        var debt = 0m;
         var positiveMonths = 0;
-        if (counted.Count > 0)
+        if (months > 0)
         {
-            var first = counted.Min(row => row.Date);
-            months = (end.Year - first.Year) * 12 + end.Month - first.Month;
-            var totalIncome = counted.Where(row => !IsSpending(row)).Sum(row => row.Amount);
-            var net = counted.Sum(row => row.Amount);
-            income = totalIncome / months;
-            spending = (totalIncome - net) / months;
-            debt = -counted.Where(row => row.Category == TransactionCategory.LoanPayments).Sum(row => row.Amount) / months;
-            var netByMonth = counted
+            debt = -averages.Rows.Where(row => row.Category == TransactionCategory.LoanPayments).Sum(row => row.Amount) / months;
+            positiveMonths = averages.Rows
                 .GroupBy(row => (row.Date.Year, row.Date.Month))
-                .ToDictionary(group => group.Key, group => group.Sum(row => row.Amount));
-            positiveMonths = netByMonth.Values.Count(value => value > 0m);
+                .Count(group => group.Sum(row => row.Amount) > 0m);
         }
 
         var feeStart = today.AddMonths(-HealthScore.FeeWindowMonths);
@@ -75,8 +63,8 @@ public sealed partial class HealthScoreService(AppDbContext db)
 
         return HealthScore.Compute(new HealthInputs(
             months,
-            income,
-            spending,
+            averages.Income,
+            averages.Spending,
             positiveMonths,
             fees,
             debt,
