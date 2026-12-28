@@ -26,6 +26,7 @@ namespace backend.Tests;
  * 13. Merchants: grouped by description, net of refunds, largest first, with a row count.
  * 14. Merchants: limit caps the list; payees with nothing left after refunds are left out.
  * 15. Merchants: category narrows to one category.
+ * 16. Merchants: card rows for one merchant on two dates are one row; rows with no merchant stay as stored.
  */
 public sealed class SpendingEndpointsTests : IClassFixture<AuthWebApplicationFactory>
 {
@@ -315,6 +316,26 @@ public sealed class SpendingEndpointsTests : IClassFixture<AuthWebApplicationFac
             client, $"/api/transactions/spending/merchants?{Range}&category=FOOD_AND_DRINK");
 
         Assert.Equal("CAFE", Assert.Single(result.Merchants).Merchant);
+    }
+
+    [Fact]
+    public async Task Merchants_CardRows_GroupedByMerchantName()
+    {
+        var (userId, email) = await SeedUserAsync();
+        var account = await AddAccountAsync(userId, "Checking");
+        await AddRowAsync(userId, account, -20m, "2026-10-03", "FOOD_AND_DRINK", null,
+            "Debit Purchase - VISA On 100226 ANYTOWN KS MADEUP BEAN HOUSE");
+        await AddRowAsync(userId, account, -15m, "2026-10-14", "FOOD_AND_DRINK", null,
+            "Debit Purchase - VISA On 101326 ANYTOWN KS MADEUP BEAN HOUSE");
+        await AddRowAsync(userId, account, -9m, "2026-10-15", "OTHER", null,
+            "Debit Purchase - VISA On 101426 ANYTOWN KS");
+        var client = await SignedInAsync(email);
+
+        var result = await GetAsync<TopMerchantsResponse>(client, $"/api/transactions/spending/merchants?{Range}");
+
+        Assert.Equal(
+            [("MADEUP BEAN HOUSE", 35m, 2), ("Debit Purchase - VISA On 101426 ANYTOWN KS", 9m, 1)],
+            result.Merchants.Select(merchant => (merchant.Merchant, merchant.Amount, merchant.Count)));
     }
 
     private static async Task<T> GetAsync<T>(HttpClient client, string url)

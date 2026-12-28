@@ -57,10 +57,13 @@ public static partial class RecurringDetector
     [GeneratedRegex("[^A-Z&]+")]
     private static partial Regex NonLetters();
 
-    /// <summary>Uppercase, digits and punctuation dropped, first three words: "NETFLIX.COM 8821" is "NETFLIX COM".</summary>
+    /// <summary>
+    /// The <see cref="MerchantName"/> uppercased, digits and punctuation dropped, first three words:
+    /// "NETFLIX.COM 8821" is "NETFLIX COM". Empty when there is no merchant.
+    /// </summary>
     public static string NormalizeMerchant(string description)
     {
-        var words = NonLetters().Replace(description.ToUpperInvariant(), " ")
+        var words = NonLetters().Replace((MerchantName.Extract(description) ?? "").ToUpperInvariant(), " ")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Take(3);
         return string.Join(' ', words);
@@ -106,7 +109,8 @@ public static partial class RecurringDetector
             }
 
             streams.Add(new RecurringStream(
-                last.Description,
+                // Not null: a row with no merchant normalises to "" and never reaches a group.
+                MerchantName.Extract(last.Description)!,
                 last.Category,
                 cadence.Name,
                 typical,
