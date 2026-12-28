@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, fetchCurrentUser, SESSION_LOST_EVENT } from "../api/auth";
-import { clearAuthSession } from "../components/BrandName";
+import { clearAuthSession } from "./clearAuthSession";
 import { AuthContext, type AuthContextValue, type AuthState } from "./authContext";
 
 /** Shared by every tab of this origin. The only message is "changed": it carries no token or user data. */

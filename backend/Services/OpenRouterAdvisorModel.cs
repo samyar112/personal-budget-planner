@@ -27,9 +27,10 @@ public sealed class AdvisorModelException(string message) : Exception(message);
 
 /// <summary>
 /// Plain <see cref="HttpClient"/> over OpenRouter's OpenAI-compatible chat API; no SDK dependency.
-/// Every request asks for providers that do not collect prompts, so a provider that trains on data is never
-/// used even if the account setting allows it. If no such provider serves the model, the call fails and the
-/// caller falls back to template text.
+/// No provider preference is sent, so a request can reach a provider that keeps prompts or trains on them
+/// (the configured free model may). The privacy guarantee is the payload itself, which is checked before it
+/// is sent and carries nothing that identifies the user. If the call fails, the caller gets an
+/// <see cref="AdvisorModelException"/>.
 /// </summary>
 public sealed class OpenRouterAdvisorModel(HttpClient http, IOptions<AiAdvisorOptions> options) : IAdvisorModel
 {

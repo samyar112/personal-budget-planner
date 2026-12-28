@@ -32,7 +32,7 @@ const getPasswordChecks = (password: string) => ({
 });
 
 /** Letters (incl. accents); spaces, hyphens, and apostrophes allowed between name parts. */
-const NAME_PATTERN = /^[\p{L}]+(?:[ '\-][\p{L}]+)*$/u;
+const NAME_PATTERN = /^[\p{L}]+(?:[ '-][\p{L}]+)*$/u;
 
 /** Validates a name field and returns an inline error message, or "" if valid. */
 const getNameError = (value: string, label: string) => {

@@ -90,9 +90,10 @@ builder.Services
     .ValidateOnStart();
 ```
 
-Secrets come from `appsettings.Development.json` (git-ignored) locally and App
-Service configuration in production. `appsettings.json` ships an empty
-`DefaultConnection` on purpose — do not fill it in.
+Secrets come from `appsettings.Development.json` (git-ignored) locally and, in
+production, from a git-ignored `.env` on the Raspberry Pi that `compose.yaml`
+reads (see `../docs/deploy/D2-compose-api-postgres.md`). `appsettings.json`
+ships an empty `DefaultConnection` on purpose — do not fill it in.
 
 ## Tests
 
@@ -139,7 +140,7 @@ than editing the base. `RateLimitedAuthWebApplicationFactory` in
 to 1000 so ordinary auth tests never trip the limiter.
 
 ```bash
-dotnet test VaultBudget.slnx                              # all 18
+dotnet test VaultBudget.slnx                              # all tests
 dotnet test --filter "FullyQualifiedName~RegisterEndpoint"
 ```
 
