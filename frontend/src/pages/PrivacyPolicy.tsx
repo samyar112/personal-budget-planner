@@ -7,7 +7,7 @@ import "./PrivacyPolicy.css";
  * data model, a provider or a cookie changes, this page and EFFECTIVE_DATE change with it.
  */
 
-const EFFECTIVE_DATE = "November 30, 2026";
+const EFFECTIVE_DATE = "January 2, 2027";
 
 const ContactLink = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
@@ -50,7 +50,7 @@ const PrivacyPolicy = () => (
         <h2 id="summary-title" className="policy-summary__title">The short version</h2>
         <ul>
           <li>We use your financial data to run {BRAND_NAME} for you, and for nothing else.</li>
-          <li>We never sell your data, and we don't use advertising or analytics trackers.</li>
+          <li>We never sell your data or use advertising trackers. We count visits to our public pages, without cookies.</li>
           <li>
             The AI only ever receives numbers and categories. Your name, email, merchants and
             account numbers are never sent to it, and nothing is sent until you agree.
