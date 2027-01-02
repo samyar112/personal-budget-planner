@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
+    "@vercel/analytics": "^2.0.1",
     "bootstrap": "^5.3.8",
     "dompurify": "^3.5.0",
     "marked": "^18.4.0",

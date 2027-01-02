@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Analytics } from "@vercel/analytics/react";
 import { useAuth } from "./auth/authContext";
 import Landing from "./pages/Landing";
 import Home from "./pages/Home";
@@ -23,6 +24,7 @@ import AppLayout from "./components/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ScrollToTop from "./components/ScrollToTop";
 import PublicShell from "./components/landing/PublicShell";
+import { publicPageView } from "./components/publicPageView";
 
 // Recharts is most of the bundle and only this page uses it, so it loads when the page is opened.
 const Spending = lazy(() => import("./pages/Spending"));
@@ -183,6 +185,8 @@ const App = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      {/* Counts visits to public pages. Production only: in dev it would load a debug script from Vercel. */}
+      {import.meta.env.PROD && <Analytics beforeSend={publicPageView} />}
     </ErrorBoundary>
   );
 };
